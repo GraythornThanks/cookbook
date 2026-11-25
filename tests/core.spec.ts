@@ -28,28 +28,24 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     expect(timerSegs[1]).toMatchObject({ label: '5分钟', seconds: 300 })
   })
 
-  it('defaults to single-select on tag click and supports toggling into multi-select mode', () => {
+  it('supports single-select on tag row click and multi-select intersection via checkbox toggle', () => {
     setActivePinia(createPinia())
     const store = useRecipeStore()
 
-    expect(store.isMultiSelect).toBe(false)
     store.handleTagClick('🐟 鱼')
     expect(store.selectedFilterTags).toEqual(['🐟 鱼'])
 
-    // 默认单选态：点击第二个标签直接替换，不叠加
+    // 点击标签文字默认单选：直接替换为新标签
     store.handleTagClick('🧈 豆腐')
     expect(store.selectedFilterTags).toEqual(['🧈 豆腐'])
 
-    // 切换为多选态后：点击叠加取交集
-    store.toggleMultiSelectMode()
-    expect(store.isMultiSelect).toBe(true)
-    store.handleTagClick('🐟 鱼')
+    // 点击左侧勾选框：叠加多选交集
+    store.toggleTagCheck('🐟 鱼')
     expect(store.selectedFilterTags).toEqual(['🧈 豆腐', '🐟 鱼'])
 
-    // 切回单选态时自动收敛为单项
-    store.toggleMultiSelectMode()
-    expect(store.isMultiSelect).toBe(false)
-    expect(store.selectedFilterTags).toEqual(['🧈 豆腐'])
+    // 多选态下直接点另一个标签文字：快速切回单选该标签
+    store.handleTagClick('🐷 猪肉')
+    expect(store.selectedFilterTags).toEqual(['🐷 猪肉'])
   })
 
   it('filters recipes by multi-selected ingredient emoji tags intersection (e.g. 🐟 鱼 + 🧈 豆腐)', () => {
@@ -83,19 +79,28 @@ describe('core domain engine (unified material batches + inline timers + sidebar
 # 柱侯酱焖牛腩
 主料：
 牛腩 600g切块
-生姜 5片
+配料：
+白萝卜 1根切滚刀块、生姜 5片
+香料：
+八角 1颗、香叶 2片
 调料：
 柱侯酱 2大勺、蚝油 1勺、冰糖 4颗
+可选：
+香菜 少许
 做法：
 1. 牛腩冷水下锅焯水 5 分钟
 2. 加入柱侯酱与蚝油炒香慢炖 45 分钟
     `
     const draft = parseRecipeText(raw)
     expect(draft.title).toBe('柱侯酱焖牛腩')
-    expect(draft.ingredientBowls).toHaveLength(2)
-    expect(draft.ingredientBowls[0].name).toBe('主料')
-    expect(draft.ingredientBowls[1].name).toBe('调料')
-    expect(draft.ingredientBowls[1].items).toEqual(['柱侯酱 2大勺', '蚝油 1勺', '冰糖 4颗'])
+    expect(draft.ingredientBowls.map(b => b.name)).toEqual([
+      '主料',
+      '配料',
+      '香料',
+      '调料',
+      '可选',
+    ])
+    expect(draft.ingredientBowls[3].items).toEqual(['柱侯酱 2大勺', '蚝油 1勺', '冰糖 4颗'])
     expect(draft.steps).toHaveLength(2)
     expect(draft.steps[0].timerSeconds).toBe(300)
     expect(draft.steps[1].timerSeconds).toBe(2700)

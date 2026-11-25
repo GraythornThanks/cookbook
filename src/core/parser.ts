@@ -118,7 +118,7 @@ export function parseRecipeText(rawText: string): ParsedRecipeDraft {
   }
 
   for (const line of lines) {
-    if (/^(食材|用料|配料|备菜|材料)[：:]?$/.test(line)) {
+    if (/^(食材|用料|备菜|材料)[：:]?$/.test(line)) {
       section = 'ingredients'
       continue
     }

@@ -14,7 +14,6 @@ export const useRecipeStore = defineStore('recipe', () => {
   const recipes = ref<Recipe[]>([])
   const managedTags = ref<string[]>([])
   const keyword = ref('')
-  const isMultiSelect = ref(false)
   const selectedFilterTags = ref<string[]>([])
   const onlySignature = ref(false)
   const loaded = ref(false)
@@ -69,22 +68,8 @@ export const useRecipeStore = defineStore('recipe', () => {
     return ordered
   })
 
-  function toggleMultiSelectMode(): void {
-    isMultiSelect.value = !isMultiSelect.value
-    // 从多选切回默认单选时，收敛至最多保留 1 个筛选项
-    if (!isMultiSelect.value) {
-      if (selectedFilterTags.value.length > 0) {
-        onlySignature.value = false
-        selectedFilterTags.value = [selectedFilterTags.value[0]]
-      }
-    }
-  }
-
+  // 点击标签行文字：默认单选（若当前仅选中该项则取消回「全部」）
   function handleSignatureClick(): void {
-    if (isMultiSelect.value) {
-      onlySignature.value = !onlySignature.value
-      return
-    }
     if (onlySignature.value && selectedFilterTags.value.length === 0) {
       onlySignature.value = false
     } else {
@@ -93,17 +78,27 @@ export const useRecipeStore = defineStore('recipe', () => {
     }
   }
 
-  function handleTagClick(tag: string): void {
-    if (!isMultiSelect.value) {
-      onlySignature.value = false
-      if (selectedFilterTags.value.length === 1 && selectedFilterTags.value[0] === tag) {
-        selectedFilterTags.value = []
-      } else {
-        selectedFilterTags.value = [tag]
-      }
-      return
-    }
+  // 点击左侧勾选框：叠加/取消多选
+  function toggleSignatureCheck(): void {
+    onlySignature.value = !onlySignature.value
+  }
 
+  // 点击标签行文字：默认单选切换
+  function handleTagClick(tag: string): void {
+    if (
+      !onlySignature.value
+      && selectedFilterTags.value.length === 1
+      && selectedFilterTags.value[0] === tag
+    ) {
+      selectedFilterTags.value = []
+    } else {
+      onlySignature.value = false
+      selectedFilterTags.value = [tag]
+    }
+  }
+
+  // 点击左侧勾选框：叠加/取消多选交集
+  function toggleTagCheck(tag: string): void {
     const idx = selectedFilterTags.value.indexOf(tag)
     if (idx >= 0) {
       selectedFilterTags.value.splice(idx, 1)
@@ -235,14 +230,14 @@ export const useRecipeStore = defineStore('recipe', () => {
     recipes,
     managedTags,
     keyword,
-    isMultiSelect,
     selectedFilterTags,
     onlySignature,
     visibleRecipes,
     allIngredientTags,
-    toggleMultiSelectMode,
     handleSignatureClick,
+    toggleSignatureCheck,
     handleTagClick,
+    toggleTagCheck,
     clearFilters,
     ensureLoaded,
     getById,

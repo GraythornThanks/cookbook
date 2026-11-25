@@ -140,7 +140,7 @@ function goTagManager() {
 }
 
 function fillSampleMemo() {
-  rawMemo.value = `# 柱侯酱焖牛腩\n主料：\n牛腩 600g切块\n生姜 5片\n配菜：\n白萝卜 1根切滚刀块\n蒜子 6瓣\n调料：\n柱侯酱 2大勺、蚝油 1勺、生抽 1勺、料酒 1圈、冰糖 4颗\n做法：\n1. 牛腩冷水下锅淋料酒焯水 5 分钟洗净\n2. 爆香蒜子牛腩，加入柱侯酱与蚝油炒香，加水慢炖 45 分钟\n3. 下白萝卜继续焖煮 15 分钟收浓汤汁`
+  rawMemo.value = `# 柱侯酱焖牛腩\n主料：\n牛腩 600g切块\n配料：\n白萝卜 1根切滚刀块\n生姜 5片、蒜子 6瓣\n香料：\n八角 1颗、香叶 2片\n调料：\n柱侯酱 2大勺、蚝油 1勺、生抽 1勺、料酒 1圈、冰糖 4颗\n做法：\n1. 牛腩冷水下锅淋料酒焯水 5 分钟洗净\n2. 爆香蒜子香料与牛腩，加入柱侯酱与蚝油炒香，加水慢炖 45 分钟\n3. 下白萝卜继续焖煮 15 分钟收浓汤汁`
 }
 
 function applyParsedMemo() {
@@ -207,12 +207,25 @@ function removeBatchCard(bIdx: number) {
   batchCards.value.splice(bIdx, 1)
 }
 
+const BATCH_NAME_PRESETS = ['主料', '配料', '香料', '调料', '可选'] as const
+
 function moveBatchCard(bIdx: number, delta: number) {
   const target = bIdx + delta
   if (target < 0 || target >= batchCards.value.length) return
   const temp = batchCards.value[bIdx]
   batchCards.value[bIdx] = batchCards.value[target]
   batchCards.value[target] = temp
+}
+
+function selectBatchNamePreset(batch: BatchCardDraft, preset: string) {
+  if (batch.name === preset) {
+    batch.name = ''
+    return
+  }
+  batch.name = preset
+  if (preset === '调料' && batch.items.every(i => !i.text.trim())) {
+    batch.showQuickPicker = true
+  }
 }
 
 function addBatchItem(batch: BatchCardDraft) {
@@ -509,30 +522,17 @@ async function saveRecipeForm() {
         :key="batch.uid"
         class="bg-white rounded-xl p-3.5 shadow-sm border border-gray-100"
       >
-        <view class="flex items-center justify-between gap-1.5 mb-2.5">
-          <view class="flex items-center gap-1.5 flex-1 min-w-0">
-            <text class="bg-brandLight text-brand text-xs font-bold px-2 py-0.5 rounded whitespace-nowrap">
-              材料 {{ bIdx + 1 }}
-            </text>
-            <input
-              v-model="batch.name"
-              :placeholder="`名称选填（如：主料 / 料汁碗 / 调料）`"
-              class="flex-1 bg-gray-50 rounded-lg px-2 py-1 text-xs border border-gray-200"
-            />
-          </view>
-
+        <!-- 第 1 行：材料序号 + 自由名称输入（不截断）+ 调序/删除 -->
+        <view class="flex items-center gap-1.5 mb-2">
+          <text class="bg-brandLight text-brand text-xs font-bold px-2 py-1 rounded-lg whitespace-nowrap shrink-0">
+            材料 {{ bIdx + 1 }}
+          </text>
+          <input
+            v-model="batch.name"
+            placeholder="分组名称（选填）"
+            class="flex-1 min-w-0 bg-gray-50 rounded-lg px-2.5 py-1 text-xs border border-gray-200"
+          />
           <view class="flex items-center gap-1 shrink-0">
-            <text
-              class="text-xs px-2 py-1 rounded-lg font-medium"
-              :class="
-                batch.showQuickPicker
-                  ? 'bg-brand text-white'
-                  : 'bg-gray-100 text-ink'
-              "
-              @click="batch.showQuickPicker = !batch.showQuickPicker"
-            >
-              常用调料
-            </text>
             <text
               v-if="bIdx > 0"
               class="text-xs bg-gray-100 text-ink px-1.5 py-1 rounded-lg"
@@ -554,6 +554,37 @@ async function saveRecipeForm() {
               删除
             </text>
           </view>
+        </view>
+
+        <!-- 第 2 行：备选名称胶囊（主料 / 配料 / 香料 / 调料 / 可选）+ 常用调料开关 -->
+        <view class="flex items-center justify-between gap-1.5 mb-2.5">
+          <view class="flex items-center gap-1 flex-wrap">
+            <text
+              v-for="preset in BATCH_NAME_PRESETS"
+              :key="preset"
+              class="px-2 py-0.5 rounded-full text-xs font-medium"
+              :class="
+                batch.name === preset
+                  ? 'bg-brand text-white'
+                  : 'bg-gray-100 text-ink'
+              "
+              @click="selectBatchNamePreset(batch, preset)"
+            >
+              {{ preset }}
+            </text>
+          </view>
+
+          <text
+            class="text-xs px-2 py-0.5 rounded-lg font-medium shrink-0"
+            :class="
+              batch.showQuickPicker
+                ? 'bg-brand text-white'
+                : 'bg-gray-100 text-ink'
+            "
+            @click="batch.showQuickPicker = !batch.showQuickPicker"
+          >
+            常用调料
+          </text>
         </view>
 
         <!-- 按需展开的常用调料快捷胶囊 -->

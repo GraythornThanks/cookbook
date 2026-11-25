@@ -20,9 +20,13 @@ onShow(async () => {
   ])
 })
 
-const hasActiveFilter = computed(
-  () => recipeStore.selectedFilterTags.length > 0 || recipeStore.onlySignature,
-)
+const activeFilterLabels = computed(() => [
+  ...(recipeStore.onlySignature ? ['招牌'] : []),
+  ...recipeStore.selectedFilterTags,
+])
+
+const hasActiveFilter = computed(() => activeFilterLabels.value.length > 0)
+const isMultiFiltered = computed(() => activeFilterLabels.value.length > 1)
 
 function goDetail(id: string) {
   uni.navigateTo({ url: `/pages-recipe/detail/index?id=${id}` })
@@ -98,30 +102,22 @@ function rollRandomToday() {
       </text>
     </view>
 
-    <!-- 主体双栏区：左侧纵向食材标签栏（默认单选，按钮切换多选） + 右侧菜谱列表 -->
+    <!-- 主体双栏区：左侧纵向食材标签栏（点标签单选，点勾选框多选） + 右侧菜谱列表 -->
     <view class="flex-1 flex min-h-0 overflow-hidden">
-      <!-- 左栏：顶部固定单/多选切换按钮 + 下方独立滚动标签列表 -->
+      <!-- 左栏：独立滚动标签列表 -->
       <view class="sidebar-col shrink-0 flex flex-col">
-        <view class="sidebar-mode-bar shrink-0">
-          <view
-            class="mode-btn"
-            :class="{ 'is-multi': recipeStore.isMultiSelect }"
-            @click="recipeStore.toggleMultiSelectMode()"
-          >
-            <text>{{ recipeStore.isMultiSelect ? '✓ 多选模式' : '切换多选' }}</text>
-          </view>
-        </view>
-
         <scroll-view scroll-y class="flex-1 min-h-0">
           <view
             class="sidebar-item"
             :class="{ 'is-active': !hasActiveFilter }"
             @click="recipeStore.clearFilters()"
           >
-            <view class="tag-checkbox" :class="{ 'is-checked': !hasActiveFilter }">
-              <view v-if="!hasActiveFilter" class="tag-checkbox__tick" />
+            <view class="tag-checkbox-zone" @click.stop="recipeStore.clearFilters()">
+              <view class="tag-checkbox" :class="{ 'is-checked': !hasActiveFilter }">
+                <view v-if="!hasActiveFilter" class="tag-checkbox__tick" />
+              </view>
             </view>
-            <text class="truncate">全部</text>
+            <text class="sidebar-label truncate">全部</text>
           </view>
 
           <view
@@ -129,10 +125,12 @@ function rollRandomToday() {
             :class="{ 'is-active': recipeStore.onlySignature }"
             @click="recipeStore.handleSignatureClick()"
           >
-            <view class="tag-checkbox" :class="{ 'is-checked': recipeStore.onlySignature }">
-              <view v-if="recipeStore.onlySignature" class="tag-checkbox__tick" />
+            <view class="tag-checkbox-zone" @click.stop="recipeStore.toggleSignatureCheck()">
+              <view class="tag-checkbox" :class="{ 'is-checked': recipeStore.onlySignature }">
+                <view v-if="recipeStore.onlySignature" class="tag-checkbox__tick" />
+              </view>
             </view>
-            <text class="truncate">招牌</text>
+            <text class="sidebar-label truncate">招牌</text>
           </view>
 
           <view
@@ -143,15 +141,20 @@ function rollRandomToday() {
             @click="recipeStore.handleTagClick(tag)"
           >
             <view
-              class="tag-checkbox"
-              :class="{ 'is-checked': recipeStore.selectedFilterTags.includes(tag) }"
+              class="tag-checkbox-zone"
+              @click.stop="recipeStore.toggleTagCheck(tag)"
             >
               <view
-                v-if="recipeStore.selectedFilterTags.includes(tag)"
-                class="tag-checkbox__tick"
-              />
+                class="tag-checkbox"
+                :class="{ 'is-checked': recipeStore.selectedFilterTags.includes(tag) }"
+              >
+                <view
+                  v-if="recipeStore.selectedFilterTags.includes(tag)"
+                  class="tag-checkbox__tick"
+                />
+              </view>
             </view>
-            <text class="truncate">{{ tag }}</text>
+            <text class="sidebar-label truncate">{{ tag }}</text>
           </view>
 
           <view
@@ -167,18 +170,13 @@ function rollRandomToday() {
       <!-- 右栏：菜谱列表 -->
       <scroll-view scroll-y class="recipe-pane flex-1 min-w-0">
         <view class="p-2 pb-8">
-          <!-- 多选模式下展示交集条件条 -->
+          <!-- 多选（>=2项）时展示交集条件条 -->
           <view
-            v-if="recipeStore.isMultiSelect && hasActiveFilter"
+            v-if="isMultiFiltered"
             class="flex items-center justify-between bg-brandLight rounded-lg px-2.5 py-1 mb-2 text-xs"
           >
             <text class="text-brand font-medium truncate mr-2">
-              交集：{{
-                [
-                  ...(recipeStore.onlySignature ? ['招牌'] : []),
-                  ...recipeStore.selectedFilterTags,
-                ].join(' + ')
-              }}（{{ recipeStore.visibleRecipes.length }}道）
+              交集：{{ activeFilterLabels.join(' + ') }}（{{ recipeStore.visibleRecipes.length }}道）
             </text>
             <text class="text-muted underline shrink-0" @click="recipeStore.clearFilters()">
               清空
@@ -191,8 +189,8 @@ function rollRandomToday() {
             class="bg-white rounded-xl p-6 text-center text-xs text-muted shadow-sm"
           >
             {{
-              recipeStore.isMultiSelect
-                ? '没有同时包含所选全部标签的菜谱，点左侧已选标签可取消勾选。'
+              isMultiFiltered
+                ? '没有同时包含所选全部标签的菜谱，点左侧勾选框可取消。'
                 : '该分类下暂无菜谱。'
             }}
           </view>
@@ -266,42 +264,32 @@ function rollRandomToday() {
   border-right: 1px solid #e9e4dc;
 }
 
-.sidebar-mode-bar {
-  padding: 6px 6px;
-  border-bottom: 1px solid #e6e0d8;
-}
-
-.mode-btn {
-  padding: 4px 0;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  text-align: center;
-  color: #59534e;
-  background-color: #ffffff;
-  border: 1px solid #dfd9d0;
-}
-
-.mode-btn.is-multi {
-  color: #ffffff;
-  background-color: #e06d3b;
-  border-color: #e06d3b;
-}
-
 .sidebar-item {
-  padding: 9px 6px 9px 8px;
   font-size: 12px;
   color: #59534e;
   border-bottom: 1px solid rgba(0, 0, 0, 0.03);
   display: flex;
   align-items: center;
-  gap: 6px;
 }
 
 .sidebar-item.is-active {
   background-color: #ffffff;
   color: #e06d3b;
   font-weight: 700;
+}
+
+.tag-checkbox-zone {
+  padding: 9px 5px 9px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sidebar-label {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 6px 9px 1px;
 }
 
 .tag-checkbox {
