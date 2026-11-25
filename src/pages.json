@@ -1,0 +1,100 @@
+{
+  "pages": [
+    {
+      "path": "pages/recipes/index",
+      "style": {
+        "navigationBarTitleText": "私房菜本"
+      }
+    },
+    {
+      "path": "pages/events/index",
+      "style": {
+        "navigationBarTitleText": "点菜与饭局"
+      }
+    },
+    {
+      "path": "pages/kitchen/index",
+      "style": {
+        "navigationBarTitleText": "清单与冰箱"
+      }
+    },
+    {
+      "path": "pages/manage/index",
+      "style": {
+        "navigationBarTitleText": "厨房管理"
+      }
+    }
+  ],
+  "subPackages": [
+    {
+      "root": "pages-recipe",
+      "pages": [
+        {
+          "path": "detail/index",
+          "style": {
+            "navigationBarTitleText": "菜谱详情"
+          }
+        },
+        {
+          "path": "cook/index",
+          "style": {
+            "navigationBarTitleText": "沉浸跟做（屏幕常亮）"
+          }
+        },
+        {
+          "path": "edit/index",
+          "style": {
+            "navigationBarTitleText": "录入私房菜"
+          }
+        },
+        {
+          "path": "tags/index",
+          "style": {
+            "navigationBarTitleText": "分类标签管理"
+          }
+        }
+      ]
+    },
+    {
+      "root": "pages-event",
+      "pages": [
+        {
+          "path": "match/index",
+          "style": {
+            "navigationBarTitleText": "冰箱食材配菜"
+          }
+        }
+      ]
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "私房食谱",
+    "navigationBarBackgroundColor": "#FAF8F5",
+    "backgroundColor": "#FAF8F5"
+  },
+  "tabBar": {
+    "color": "#7A736E",
+    "selectedColor": "#E06D3B",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/recipes/index",
+        "text": "私房菜本"
+      },
+      {
+        "pagePath": "pages/events/index",
+        "text": "点菜饭局"
+      },
+      {
+        "pagePath": "pages/kitchen/index",
+        "text": "清单冰箱"
+      },
+      {
+        "pagePath": "pages/manage/index",
+        "text": "厨房管理"
+      }
+    ]
+  }
+}

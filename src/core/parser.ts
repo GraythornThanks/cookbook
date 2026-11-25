@@ -1,0 +1,194 @@
+import type { IngredientBowl, RecipeIngredient, RecipeStep } from '@/types/domain'
+import { normalizeIngredient } from './dict/ingredients'
+
+export interface ParsedRecipeDraft {
+  title: string
+  ingredientBowls: IngredientBowl[]
+  ingredients: RecipeIngredient[]
+  steps: RecipeStep[]
+}
+
+const UNIT_TOKEN = '(?:ml|ML|kg|KG|mg|g|G|L|l|毫升|千克|毫克|汤匙|茶匙|小勺|大勺|[个颗只根片瓣朵盒罐袋包块条把勺碗杯滴斤两克升份]|[\u4e00-\u9fa5])'
+const FREE_ING_WITH_NUM_RE = new RegExp(`^([^\\d：:，,()（）]+?)[\\s：:]*(\\d+(?:\\.\\d+)?)\\s*(${UNIT_TOKEN})`)
+const FREE_ING_SPLIT_RE = /^([^\s：:，,()（）]+)(?:[\s：:]+(.+))?$/
+const STEP_PREFIX_RE = /^(?:第?\s*\d+\s*[步.、:：)\]]|[-•*])\s*/
+const BATCH_HEADER_RE = /^(?:【(.+?)】[：:]?|([^\d\s：:，,]{1,10})[：:])$/
+const TIMER_RE = /(\d+(?:\.\d+)?)\s*(分钟|分|秒|小时)/
+
+export function extractTimerSeconds(text: string): number | undefined {
+  const match = text.match(TIMER_RE)
+  if (!match) return undefined
+  const num = Number.parseFloat(match[1])
+  const unit = match[2]
+  if (unit === '小时') return Math.round(num * 3600)
+  if (unit === '分钟' || unit === '分') return Math.round(num * 60)
+  return Math.round(num)
+}
+
+export function parseFreeIngredientLine(lineText: string): RecipeIngredient | null {
+  const cleaned = lineText.trim()
+  if (!cleaned) return null
+
+  const numMatch = cleaned.match(FREE_ING_WITH_NUM_RE)
+  if (numMatch) {
+    const rawName = numMatch[1].trim()
+    const amount = Number.parseFloat(numMatch[2])
+    const unit = numMatch[3].trim()
+    const norm = normalizeIngredient(rawName)
+    return {
+      rawName: cleaned,
+      standardName: norm.standardName,
+      category: norm.category,
+      amount,
+      unit,
+      role: norm.isDefaultStaple ? 'seasoning' : 'main',
+    }
+  }
+
+  const splitMatch = cleaned.match(FREE_ING_SPLIT_RE)
+  const headName = splitMatch ? splitMatch[1].trim() : cleaned
+  const restText = splitMatch?.[2]?.trim() || '适量'
+  const norm = normalizeIngredient(cleaned)
+  const headNorm = normalizeIngredient(headName)
+  const chosenNorm = headNorm.standardName !== headName ? headNorm : norm
+
+  return {
+    rawName: cleaned,
+    standardName: chosenNorm.standardName,
+    category: chosenNorm.category,
+    amount: null,
+    unit: '',
+    amountText: restText,
+    role: chosenNorm.isDefaultStaple ? 'seasoning' : 'main',
+  }
+}
+
+export function deriveIngredientsFromBowls(batches: IngredientBowl[]): RecipeIngredient[] {
+  const derived: RecipeIngredient[] = []
+  for (const batch of batches) {
+    for (const item of batch.items) {
+      const parsed = parseFreeIngredientLine(item)
+      if (parsed) {
+        derived.push(parsed)
+      }
+    }
+  }
+  return derived
+}
+
+export function legacyIngredientsToBowls(ingredients: RecipeIngredient[]): IngredientBowl[] {
+  const items = ingredients.map((ing) => {
+    if (ing.amount !== null && !Number.isNaN(ing.amount)) {
+      return `${ing.rawName} ${ing.amount}${ing.unit}`
+    }
+    const suffix = ing.amountText || ing.unit || ''
+    return suffix ? `${ing.rawName} ${suffix}` : ing.rawName
+  })
+  return [
+    {
+      id: 'batch-default-1',
+      name: '材料 1',
+      items: items.length > 0 ? items : [''],
+    },
+  ]
+}
+
+export function parseRecipeText(rawText: string): ParsedRecipeDraft {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(Boolean)
+
+  let title = ''
+  const batches: IngredientBowl[] = []
+  let currentBatch: IngredientBowl | null = null
+  const steps: RecipeStep[] = []
+  let section: 'auto' | 'ingredients' | 'steps' = 'auto'
+
+  const ensureBatch = (name = '') => {
+    if (!currentBatch) {
+      currentBatch = {
+        id: `batch-${batches.length + 1}`,
+        name: name || `材料 ${batches.length + 1}`,
+        items: [],
+      }
+      batches.push(currentBatch)
+    }
+    return currentBatch
+  }
+
+  for (const line of lines) {
+    if (/^(食材|用料|配料|备菜|材料)[：:]?$/.test(line)) {
+      section = 'ingredients'
+      continue
+    }
+    if (/^(步骤|做法|制作步骤)[：:]?$/.test(line)) {
+      section = 'steps'
+      continue
+    }
+
+    if (section !== 'steps') {
+      const headerMatch = line.match(BATCH_HEADER_RE)
+      if (headerMatch && (title || !line.startsWith('#'))) {
+        const batchTitle = (headerMatch[1] || headerMatch[2] || '').trim()
+        if (batchTitle && !/^(步骤|做法|制作步骤)$/.test(batchTitle)) {
+          section = 'ingredients'
+          currentBatch = {
+            id: `batch-${batches.length + 1}`,
+            name: batchTitle,
+            items: [],
+          }
+          batches.push(currentBatch)
+          continue
+        }
+      }
+    }
+
+    if (
+      !title
+      && section === 'auto'
+      && !STEP_PREFIX_RE.test(line)
+      && !FREE_ING_WITH_NUM_RE.test(line)
+    ) {
+      title = line.replace(/^[#【\[]+|[】\]]+$/g, '').trim()
+      continue
+    }
+
+    if (STEP_PREFIX_RE.test(line) || section === 'steps') {
+      section = 'steps'
+      const cleanedStep = line.replace(STEP_PREFIX_RE, '').trim()
+      if (cleanedStep) {
+        steps.push({
+          stepNo: steps.length + 1,
+          text: cleanedStep,
+          timerSeconds: extractTimerSeconds(cleanedStep),
+        })
+      }
+      continue
+    }
+
+    if (section === 'ingredients' || FREE_ING_WITH_NUM_RE.test(line) || line.length <= 24) {
+      // 支持同一行用顿号分写多项材料（如：生抽 1勺、蚝油 1勺、柱侯酱 2勺）
+      const parts =
+        line.includes('、')
+          ? line.split('、').map(s => s.trim()).filter(Boolean)
+          : [line]
+      ensureBatch().items.push(...parts)
+      continue
+    }
+
+    steps.push({
+      stepNo: steps.length + 1,
+      text: line,
+      timerSeconds: extractTimerSeconds(line),
+    })
+  }
+
+  const nonEmptyBatches = batches.filter(b => b.items.length > 0)
+  return {
+    title,
+    ingredientBowls: nonEmptyBatches,
+    ingredients: deriveIngredientsFromBowls(nonEmptyBatches),
+    steps,
+  }
+}

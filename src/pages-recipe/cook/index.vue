@@ -1,0 +1,361 @@
+<script setup lang="ts">
+import { computed, onUnmounted, ref, watchEffect } from 'vue'
+import { onLoad, onUnload } from '@dcloudio/uni-app'
+import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
+import StepFlowArrow from '@/components/StepFlowArrow.vue'
+import { buildStepSegments } from '@/core/timerTokens'
+import { useRecipeStore } from '@/stores/recipe'
+import { useTimerStore } from '@/stores/timer'
+import type { RecipeStep } from '@/types/domain'
+
+const recipeStore = useRecipeStore()
+const timerStore = useTimerStore()
+
+const recipeId = ref('')
+const currentIdx = ref(0)
+const layoutMode = ref<'deck' | 'cards'>('cards')
+const readyBatches = ref<string[]>([])
+const doneSteps = ref<number[]>([])
+
+const recipe = computed(() => recipeStore.getById(recipeId.value))
+const recipeNote = computed(() => recipe.value?.note || recipe.value?.pinnedTip || '')
+const batches = computed(() => recipe.value?.ingredientBowls || [])
+const currentStep = computed(() => recipe.value?.steps[currentIdx.value])
+
+const batchLabelWidth = computed(() => {
+  const maxLen = batches.value.reduce((max, b, idx) => {
+    const text = b.name || `材料 ${idx + 1}`
+    return Math.max(max, text.length)
+  }, 3)
+  const clamped = Math.min(Math.max(maxLen, 3), 6)
+  return `${clamped * 13 + 16}px`
+})
+
+watchEffect(() => {
+  if (recipe.value?.title) {
+    uni.setNavigationBarTitle({ title: recipe.value.title })
+  }
+})
+
+onLoad(async (query) => {
+  recipeId.value = (query?.id as string) || ''
+  await Promise.all([recipeStore.ensureLoaded(), timerStore.initTimers()])
+  if (recipe.value?.title) {
+    uni.setNavigationBarTitle({ title: recipe.value.title })
+  }
+  await timerStore.setPageKeepAwake(true)
+})
+
+function leaveCookPage() {
+  // 退出跟做页时仅取消页面强制常亮；若仍有全局定时在跑，timerStore 会继续保持常亮与倒计时！
+  timerStore.setPageKeepAwake(false)
+}
+
+onUnload(leaveCookPage)
+onUnmounted(leaveCookPage)
+
+function getSegments(step: RecipeStep) {
+  return buildStepSegments(step)
+}
+
+function onTapStepTime(stepNo: number, segKey: string, label: string, seconds: number) {
+  if (!recipe.value) return
+  timerStore.tapRecipeTimeTag({
+    recipeId: recipe.value.id,
+    recipeTitle: recipe.value.title,
+    stepNo,
+    segKey,
+    label,
+    seconds,
+  })
+}
+
+function toggleBatchReady(batchId: string) {
+  const idx = readyBatches.value.indexOf(batchId)
+  if (idx >= 0) {
+    readyBatches.value.splice(idx, 1)
+  } else {
+    readyBatches.value.push(batchId)
+  }
+}
+
+function toggleStepDone(stepNo: number) {
+  const idx = doneSteps.value.indexOf(stepNo)
+  if (idx >= 0) {
+    doneSteps.value.splice(idx, 1)
+  } else {
+    doneSteps.value.push(stepNo)
+  }
+}
+
+function onSwiperChange(e: { detail: { current: number } }) {
+  currentIdx.value = e.detail.current
+}
+
+function finishCooking() {
+  uni.navigateBack()
+}
+</script>
+
+<template>
+  <view v-if="recipe && currentStep" class="px-3 py-2.5 min-h-screen flex flex-col justify-between pb-6">
+    <view>
+      <!-- 紧凑常亮状态与视图切换 -->
+      <view class="flex items-center justify-between bg-brandLight text-brand px-2.5 py-1.5 rounded-xl text-xs font-semibold mb-2">
+        <text>{{ timerStore.keepScreenAwake ? '屏幕常亮中（点步骤内时间可直接计时）' : '沉浸跟做' }}</text>
+        <view class="flex items-center gap-1 bg-white rounded-lg p-0.5 shrink-0">
+          <text
+            class="px-2 py-0.5 rounded"
+            :class="layoutMode === 'cards' ? 'bg-brand text-white' : 'text-muted'"
+            @click="layoutMode = 'cards'"
+          >
+            多卡片流
+          </text>
+          <text
+            class="px-2 py-0.5 rounded"
+            :class="layoutMode === 'deck' ? 'bg-brand text-white' : 'text-muted'"
+            @click="layoutMode = 'deck'"
+          >
+            滑动单卡
+          </text>
+        </view>
+      </view>
+
+      <!-- 全局共享置顶计时器栏 -->
+      <GlobalTimerBar :current-recipe-id="recipe.id" />
+
+      <!-- 紧凑备注提醒 -->
+      <view
+        v-if="recipeNote"
+        class="bg-amber-50 text-amber-800 px-3 py-1.5 rounded-xl text-xs mb-2 border border-amber-200 leading-snug"
+      >
+        备注：{{ recipeNote }}
+      </view>
+
+      <!-- 分批材料核对区：名称严格左对齐 -->
+      <view v-if="batches.length > 0" class="flex flex-col gap-1.5 mb-2.5">
+        <view
+          v-for="(batch, bIdx) in batches"
+          :key="batch.id"
+          class="bg-white rounded-xl px-2.5 py-2 shadow-sm border flex items-start gap-2.5"
+          :class="
+            readyBatches.includes(batch.id)
+              ? 'border-emerald-200 opacity-60'
+              : 'border-gray-100'
+          "
+          @click="toggleBatchReady(batch.id)"
+        >
+          <view
+            class="shrink-0 pt-0.5 text-left"
+            :style="{ width: batchLabelWidth }"
+          >
+            <text
+              class="inline-block w-full text-left text-xs font-bold px-2 py-0.5 rounded box-border"
+              :class="
+                readyBatches.includes(batch.id)
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : 'bg-brandLight text-brand'
+              "
+            >
+              {{ readyBatches.includes(batch.id) ? '✓ ' : '' }}{{ batch.name || `材料 ${bIdx + 1}` }}
+            </text>
+          </view>
+
+          <view class="flex flex-wrap gap-1 flex-1">
+            <text
+              v-for="(line, iIdx) in batch.items"
+              :key="`${batch.id}-${iIdx}`"
+              class="text-xs bg-gray-50 text-ink px-2 py-0.5 rounded border border-gray-100"
+            >
+              {{ line }}
+            </text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 模式 A：紧凑多卡片流 -->
+      <view v-if="layoutMode === 'cards'" class="flex flex-col gap-2">
+        <view
+          v-for="(step, idx) in recipe.steps"
+          :key="step.stepNo"
+          class="step-card relative bg-white rounded-xl shadow-sm border"
+          :class="
+            doneSteps.includes(step.stepNo)
+              ? 'border-emerald-200 opacity-60'
+              : 'border-gray-100'
+          "
+        >
+          <StepFlowArrow
+            v-if="idx > 0"
+            :offset-x="39"
+            :done="doneSteps.includes(recipe.steps[idx - 1].stepNo)"
+          />
+
+          <view class="flex items-start justify-between gap-2">
+            <view class="step-row flex items-start flex-1">
+              <text class="step-num bg-brand text-white text-xs font-bold rounded-full flex items-center justify-center shrink-0">
+                {{ step.stepNo }}
+              </text>
+              <view class="text-base font-bold text-ink leading-relaxed flex-1">
+                <template v-for="seg in getSegments(step)" :key="seg.key">
+                  <text v-if="seg.type === 'text'">{{ seg.content }}</text>
+                  <text
+                    v-else
+                    class="time-chip"
+                    :class="{
+                      'is-running':
+                        Boolean(timerStore.getTimer(recipe.id, seg.key))
+                        && !timerStore.getTimer(recipe.id, seg.key)?.paused,
+                      'is-paused': Boolean(timerStore.getTimer(recipe.id, seg.key)?.paused),
+                    }"
+                    @click.stop="onTapStepTime(step.stepNo, seg.key, seg.label, seg.seconds)"
+                  >
+                    ⏱ {{
+                      timerStore.getTimer(recipe.id, seg.key)
+                        ? timerStore.formatClock(
+                            timerStore.getTimer(recipe.id, seg.key)!.remainingSec,
+                          )
+                        : seg.label
+                    }}
+                  </text>
+                </template>
+              </view>
+            </view>
+
+            <text
+              class="text-xs font-semibold px-2 py-0.5 rounded-full shrink-0"
+              :class="
+                doneSteps.includes(step.stepNo)
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : 'bg-gray-100 text-muted'
+              "
+              @click="toggleStepDone(step.stepNo)"
+            >
+              {{ doneSteps.includes(step.stepNo) ? '✓' : '完成' }}
+            </text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 模式 B：左右滑动单卡组 -->
+      <view v-else>
+        <scroll-view scroll-x class="whitespace-nowrap mb-2">
+          <view class="inline-flex items-center px-1 py-0.5">
+            <template v-for="(step, idx) in recipe.steps" :key="step.stepNo">
+              <view
+                class="px-2 py-0.5 rounded-full text-xs font-bold"
+                :class="
+                  currentIdx === idx
+                    ? 'bg-brand text-white'
+                    : 'bg-white text-muted border border-gray-200'
+                "
+                @click="currentIdx = idx"
+              >
+                {{ step.stepNo }}
+              </view>
+              <text
+                v-if="idx < recipe.steps.length - 1"
+                class="mx-1 text-brand font-bold text-xs"
+              >
+                →
+              </text>
+            </template>
+          </view>
+        </scroll-view>
+
+        <swiper
+          class="h-56"
+          :current="currentIdx"
+          previous-margin="10px"
+          next-margin="10px"
+          @change="onSwiperChange"
+        >
+          <swiper-item v-for="step in recipe.steps" :key="step.stepNo" class="px-1">
+            <view class="bg-white rounded-2xl p-4 shadow-sm h-full flex flex-col justify-between border border-gray-100">
+              <view>
+                <view class="text-xs font-bold text-brand mb-1.5">
+                  步骤 {{ step.stepNo }} / {{ recipe.steps.length }}
+                </view>
+                <view class="text-lg font-bold text-ink leading-relaxed">
+                  <template v-for="seg in getSegments(step)" :key="seg.key">
+                    <text v-if="seg.type === 'text'">{{ seg.content }}</text>
+                    <text
+                      v-else
+                      class="time-chip"
+                      :class="{
+                        'is-running':
+                          Boolean(timerStore.getTimer(recipe.id, seg.key))
+                          && !timerStore.getTimer(recipe.id, seg.key)?.paused,
+                        'is-paused': Boolean(timerStore.getTimer(recipe.id, seg.key)?.paused),
+                      }"
+                      @click.stop="onTapStepTime(step.stepNo, seg.key, seg.label, seg.seconds)"
+                    >
+                      ⏱ {{
+                        timerStore.getTimer(recipe.id, seg.key)
+                          ? timerStore.formatClock(
+                              timerStore.getTimer(recipe.id, seg.key)!.remainingSec,
+                            )
+                          : seg.label
+                      }}
+                    </text>
+                  </template>
+                </view>
+              </view>
+            </view>
+          </swiper-item>
+        </swiper>
+      </view>
+    </view>
+
+    <!-- 底部紧凑完成按钮 -->
+    <view class="mt-4">
+      <view
+        class="w-full py-2.5 rounded-xl text-center font-bold text-sm bg-emerald-600 text-white shadow"
+        @click="finishCooking"
+      >
+        完成出锅
+      </view>
+    </view>
+  </view>
+</template>
+
+<style scoped>
+.step-card {
+  padding: 11px 12px 10px 12px;
+}
+
+.step-row {
+  gap: 10px;
+}
+
+.step-num {
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+}
+
+.time-chip {
+  display: inline-block;
+  margin: 0 3px;
+  padding: 1px 8px;
+  border-radius: 9999px;
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 700;
+  color: #e06d3b;
+  background-color: #fff3ec;
+  border: 1px solid #f2c5ae;
+}
+
+.time-chip.is-running {
+  color: #ffffff;
+  background-color: #e06d3b;
+  border-color: #e06d3b;
+}
+
+.time-chip.is-paused {
+  color: #92400e;
+  background-color: #fef3c7;
+  border-color: #fcd34d;
+}
+</style>

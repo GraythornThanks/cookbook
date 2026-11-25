@@ -1,0 +1,11 @@
+node_modules/
+dist/
+unpackage/
+coverage/
+.secrets/
+*.key
+.env.local
+.env.*.local
+.DS_Store
+.obsidian/
+*.log
