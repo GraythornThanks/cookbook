@@ -215,13 +215,24 @@ function rollRandomToday() {
           <!-- 空结果提示 -->
           <view
             v-if="recipeStore.visibleRecipes.length === 0"
-            class="bg-white rounded-xl p-6 text-center text-xs text-muted shadow-sm"
+            class="bg-white rounded-xl p-6 text-center text-xs text-muted shadow-sm flex flex-col items-center gap-3"
           >
-            {{
-              isMultiFiltered
-                ? '没有同时包含所选全部标签的菜谱，点左侧勾选框可取消。'
-                : '该分类下暂无菜谱。'
-            }}
+            <text>
+              {{
+                recipeStore.recipes.length === 0
+                  ? '你的私房菜本目前还是空白的，录入第一道拿手菜吧！'
+                  : isMultiFiltered
+                    ? '没有同时包含所选全部标签的菜谱，点左侧勾选框可取消。'
+                    : '该分类下暂无菜谱。'
+              }}
+            </text>
+            <text
+              v-if="recipeStore.recipes.length === 0 && authStore.isOwner"
+              class="bg-brand text-white px-4 py-1.5 rounded-full text-xs font-bold"
+              @click="goCreate"
+            >
+              + 录入第一道私房菜
+            </text>
           </view>
 
           <!-- 紧凑菜谱列表 -->

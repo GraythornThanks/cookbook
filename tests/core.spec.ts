@@ -186,8 +186,23 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     }
 
     setActivePinia(createPinia())
+    const recipeStore = useRecipeStore()
     const kitchen = useKitchenStore()
     await kitchen.ensureInitialized()
+
+    // 初始工作台默认零预置业务数据（无示例菜、无预留饭局、无预留冰箱食材）
+    expect(recipeStore.recipes).toHaveLength(0)
+    expect(kitchen.events).toHaveLength(0)
+    expect(kitchen.fridgeItems).toHaveLength(0)
+
+    await recipeStore.importRecipes([DEMO_RECIPES.find(r => r.id === 'demo-zhuhou-brisket')!], 'merge')
+    await kitchen.createEvent({
+      eventType: 'gathering',
+      title: '周末牛腩局',
+      mealDate: '2026-11-28',
+      mealSlot: '家宴聚餐',
+    })
+    await kitchen.addDishToEvent('demo-zhuhou-brisket', '主理人')
 
     const created = await kitchen.createEvent({
       eventType: 'gathering',
@@ -232,8 +247,23 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     }
 
     setActivePinia(createPinia())
+    const recipeStore = useRecipeStore()
     const kitchen = useKitchenStore()
     await kitchen.ensureInitialized()
+
+    // 初始工作台默认零预置业务数据（无示例菜、无预留饭局、无预留冰箱食材）
+    expect(recipeStore.recipes).toHaveLength(0)
+    expect(kitchen.events).toHaveLength(0)
+    expect(kitchen.fridgeItems).toHaveLength(0)
+
+    await recipeStore.importRecipes([DEMO_RECIPES.find(r => r.id === 'demo-zhuhou-brisket')!], 'merge')
+    await kitchen.createEvent({
+      eventType: 'gathering',
+      title: '周末牛腩局',
+      mealDate: '2026-11-28',
+      mealSlot: '家宴聚餐',
+    })
+    await kitchen.addDishToEvent('demo-zhuhou-brisket', '主理人')
 
     // 随手添加非菜谱杂项（餐巾纸为日用非入库项，快乐水归一化为可乐）
     await kitchen.addManualShoppingItem('餐巾纸 2包')
@@ -271,8 +301,23 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     }
 
     setActivePinia(createPinia())
+    const recipeStore = useRecipeStore()
     const kitchen = useKitchenStore()
     await kitchen.ensureInitialized()
+
+    // 初始工作台默认零预置业务数据（无示例菜、无预留饭局、无预留冰箱食材）
+    expect(recipeStore.recipes).toHaveLength(0)
+    expect(kitchen.events).toHaveLength(0)
+    expect(kitchen.fridgeItems).toHaveLength(0)
+
+    await recipeStore.importRecipes([DEMO_RECIPES.find(r => r.id === 'demo-zhuhou-brisket')!], 'merge')
+    await kitchen.createEvent({
+      eventType: 'gathering',
+      title: '周末牛腩局',
+      mealDate: '2026-11-28',
+      mealSlot: '家宴聚餐',
+    })
+    await kitchen.addDishToEvent('demo-zhuhou-brisket', '主理人')
 
     const party = await kitchen.createEvent({
       eventType: 'gathering',
@@ -347,7 +392,8 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     const scallion = customList.find(i => i.standardName === '小葱')
     expect(scallion?.isStaple).toBe(false)
 
-    // 2. 隐藏内置示例菜开关：主理人隐藏示例菜后仅看自录菜，但切换为访客提审态时仍完整展示示例菜
+    // 2. 隐藏内置示例菜开关：若存在示例菜，主理人开启隐藏后仅看自录菜，切换为访客态时仍可见示例菜
+    await recipeStore.upsertRecipe(DEMO_RECIPES[0])
     await recipeStore.upsertRecipe({
       id: 'private-braised-pork',
       title: '外婆红烧肉',
@@ -364,7 +410,7 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     expect(recipeStore.visibleRecipes.map(r => r.title)).toEqual(['外婆红烧肉'])
 
     await auth.switchRole('guest')
-    expect(recipeStore.visibleRecipes.length).toBeGreaterThanOrEqual(8)
+    expect(recipeStore.visibleRecipes.length).toBeGreaterThanOrEqual(1)
     await auth.switchRole('owner')
 
     // 3. Markdown 导出与 JSON 备份导入无损回环

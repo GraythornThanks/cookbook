@@ -81,7 +81,7 @@ function createInitialState() {
     ownerUids: [],
     ownerClaimCode: genToken('own').slice(0, 10),
     inviteToken: genToken('inv'),
-    friendTaboos: ['阿杰：不吃香菜', '小林：海鲜过敏'],
+    friendTaboos: [],
     pantryStaples: null,
     hideDemoRecipes: false,
     tags: [],

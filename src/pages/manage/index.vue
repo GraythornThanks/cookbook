@@ -340,7 +340,8 @@ function confirmReplaceImport() {
     <!-- 卡片 2：菜本显示偏好与分类标签管理 -->
     <view class="bg-white rounded-xl p-3.5 shadow-sm border border-gray-100 flex flex-col gap-3">
       <view
-        class="flex items-center justify-between gap-2 pb-2.5 border-b border-gray-100"
+        class="flex items-center justify-between gap-2"
+        :class="{ 'pb-2.5 border-b border-gray-100': demoRecipesCount > 0 }"
         @click="goTagManage"
       >
         <view class="min-w-0">
@@ -352,7 +353,11 @@ function confirmReplaceImport() {
         <text class="text-brand font-bold shrink-0">管理 ➔</text>
       </view>
 
-      <view class="flex items-center justify-between gap-3" @click="handleToggleHideDemos">
+      <view
+        v-if="demoRecipesCount > 0"
+        class="flex items-center justify-between gap-3"
+        @click="handleToggleHideDemos"
+      >
         <view class="flex-1 min-w-0">
           <view class="text-sm font-bold text-ink">隐藏内置示例菜（{{ demoRecipesCount }} 道）</view>
           <view class="text-xs text-muted mt-0.5 leading-snug">

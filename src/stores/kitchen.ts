@@ -151,10 +151,8 @@ export const useKitchenStore = defineStore('kitchen', () => {
   }
 
   async function persistEvents(): Promise<void> {
+    await repository.saveActiveEventId(activeEventId.value)
     await repository.saveEvents(events.value)
-    if (activeEventId.value) {
-      await repository.saveActiveEventId(activeEventId.value)
-    }
     syncOrderTabBadge()
   }
 
@@ -314,12 +312,8 @@ export const useKitchenStore = defineStore('kitchen', () => {
   async function deleteEvent(eventId: string): Promise<void> {
     events.value = events.value.filter(e => e.id !== eventId)
     if (events.value.length === 0) {
-      await createEvent({
-        eventType: 'gathering',
-        title: '新一场点菜局',
-        mealDate: new Date().toISOString().slice(0, 10),
-        mealSlot: '家宴聚餐',
-      })
+      activeEventId.value = ''
+      await persistEvents()
       return
     }
     if (!events.value.some(e => e.id === activeEventId.value)) {

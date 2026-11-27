@@ -1,18 +1,16 @@
 import { DEFAULT_PANTRY_STAPLES, inferDefaultStorageZone } from '@/core/dict/ingredients'
 import { legacyIngredientsToBowls } from '@/core/parser'
-import { DEMO_FRIDGE_ITEMS, DEMO_RECIPES, INITIAL_RECIPE_TAGS } from '@/core/seed/demoRecipes'
+import { INITIAL_RECIPE_TAGS } from '@/core/seed/demoRecipes'
 import type { FridgeItem, MealEvent, Recipe, ShoppingItem, UserRole } from '@/types/domain'
 
 export const STORAGE_KEYS = {
-  RECIPES: 'cookbook_recipes_v1',
+  RECIPES: 'cookbook_recipes_v2',
   TAGS: 'cookbook_ingredient_tags_v2',
-  DEMO_MIGRATED: 'cookbook_batches_unified_v4',
-  FRIDGE: 'cookbook_fridge_v1',
-  SHOPPING: 'cookbook_shopping_v1',
-  LEGACY_EVENT: 'cookbook_active_event_v1',
-  EVENTS: 'cookbook_events_v2',
-  ACTIVE_EVENT_ID: 'cookbook_active_event_id_v2',
-  TABOOS: 'cookbook_friend_taboos_v1',
+  FRIDGE: 'cookbook_fridge_v2',
+  SHOPPING: 'cookbook_shopping_v2',
+  EVENTS: 'cookbook_events_v3',
+  ACTIVE_EVENT_ID: 'cookbook_active_event_id_v3',
+  TABOOS: 'cookbook_friend_taboos_v2',
   PANTRY_STAPLES: 'cookbook_pantry_staples_v1',
   HIDE_DEMOS: 'cookbook_hide_demos_v1',
   INVITE_TOKEN: 'cookbook_invite_token_v1',
@@ -23,10 +21,7 @@ export const STORAGE_KEYS = {
   ROLE: 'cookbook_user_role_v1',
 } as const
 
-export const DEFAULT_FRIEND_TABOOS: string[] = [
-  '阿杰：不吃香菜',
-  '小林：海鲜过敏',
-]
+export const DEFAULT_FRIEND_TABOOS: string[] = []
 
 function readLocal<T>(key: string, fallback: T): T {
   try {
@@ -46,28 +41,12 @@ function generateLocalToken(): string {
   return `inv-${Math.random().toString(36).slice(2, 10)}`
 }
 
-const demoById = new Map(DEMO_RECIPES.map(r => [r.id, r]))
-
-function ensureRecipeCompat(
-  raw: Recipe & { coverEmoji?: string },
-  forceRefreshDemos: boolean,
-): Recipe {
+function ensureRecipeCompat(raw: Recipe & { coverEmoji?: string }): Recipe {
   const { coverEmoji: _deprecatedEmoji, condiments, ...rest } = raw
-  const latestDemo = demoById.get(rest.id)
-
-  if (latestDemo && forceRefreshDemos) {
-    return {
-      ...latestDemo,
-      coverImage: rest.coverImage,
-      note: rest.note ?? rest.pinnedTip ?? latestDemo.note,
-    }
-  }
 
   let batches = Array.isArray(rest.ingredientBowls) && rest.ingredientBowls.length > 0
     ? [...rest.ingredientBowls]
-    : latestDemo
-      ? [...latestDemo.ingredientBowls]
-      : legacyIngredientsToBowls(rest.ingredients || [])
+    : legacyIngredientsToBowls(rest.ingredients || [])
 
   if (Array.isArray(condiments) && condiments.length > 0) {
     batches = [
@@ -150,67 +129,6 @@ export interface KitchenRepository {
   friendMutateOrder(
     params: FriendOrderMutateParams,
   ): Promise<{ ok: boolean; message?: string; event?: MealEvent; friendTaboos?: string[] }>
-}
-
-const todayStr = () => new Date().toISOString().slice(0, 10)
-
-function buildInitialEvents(): MealEvent[] {
-  const legacy = readLocal<MealEvent | null>(STORAGE_KEYS.LEGACY_EVENT, null)
-  const mainEvent: MealEvent = legacy
-    ? {
-        ...legacy,
-        orderedDishes: (legacy.orderedDishes || []).map(d => ({
-          ...d,
-          portions: d.portions && d.portions > 0 ? d.portions : 1,
-        })),
-      }
-    : {
-        id: 'evt-weekend-dinner',
-        eventType: 'gathering',
-        title: '周末好友家宴点菜局',
-        mealDate: todayStr(),
-        mealSlot: '家宴聚餐',
-        headcount: 4,
-        orderedDishes: [
-          {
-            recipeId: 'demo-zhuhou-brisket',
-            portions: 1,
-            orderedBy: '阿杰',
-            note: '想吃柱侯牛腩！',
-          },
-          {
-            recipeId: 'demo-crucian-tofu-soup',
-            portions: 1,
-            orderedBy: '主理人',
-            note: '鲜美暖胃',
-          },
-        ],
-        status: 'open',
-      }
-
-  const dailyPlan: MealEvent = {
-    id: 'evt-weekday-supper',
-    eventType: 'daily',
-    title: '工作日快手晚餐',
-    mealDate: todayStr(),
-    mealSlot: '晚餐',
-    orderedDishes: [
-      {
-        recipeId: 'demo-tomato-egg',
-        portions: 1,
-        orderedBy: '主理人',
-        note: '配米饭绝了',
-      },
-      {
-        recipeId: 'demo-garlic-broccoli',
-        portions: 1,
-        orderedBy: '主理人',
-      },
-    ],
-    status: 'open',
-  }
-
-  return mainEvent.id === dailyPlan.id ? [mainEvent] : [mainEvent, dailyPlan]
 }
 
 interface WxCloudApi {
@@ -463,11 +381,7 @@ class HybridKitchenRepository implements KitchenRepository {
 
   async listFriendTaboos(): Promise<string[]> {
     const stored = readLocal<string[] | null>(STORAGE_KEYS.TABOOS, null)
-    if (!stored) {
-      writeLocal(STORAGE_KEYS.TABOOS, DEFAULT_FRIEND_TABOOS)
-      return [...DEFAULT_FRIEND_TABOOS]
-    }
-    return stored
+    return stored || []
   }
 
   async saveFriendTaboos(taboos: string[]): Promise<void> {
@@ -524,8 +438,11 @@ class HybridKitchenRepository implements KitchenRepository {
       if (Array.isArray(cloudPull.tags) && cloudPull.tags.length > 0) {
         writeLocal(STORAGE_KEYS.TAGS, cloudPull.tags)
       }
-      if (Array.isArray(cloudPull.recipes) && cloudPull.recipes.length > 0) {
-        const remoteRecipes = (cloudPull.recipes as Recipe[]).map(r => ensureRecipeCompat(r, false))
+      if (Array.isArray(cloudPull.friendTaboos)) {
+        writeLocal(STORAGE_KEYS.TABOOS, cloudPull.friendTaboos)
+      }
+      if (Array.isArray(cloudPull.recipes)) {
+        const remoteRecipes = (cloudPull.recipes as Recipe[]).map(r => ensureRecipeCompat(r))
         writeLocal(STORAGE_KEYS.RECIPES, remoteRecipes)
         return remoteRecipes
       }
@@ -536,27 +453,12 @@ class HybridKitchenRepository implements KitchenRepository {
       null,
     )
     if (!stored || stored.length === 0) {
-      writeLocal(STORAGE_KEYS.DEMO_MIGRATED, true)
-      writeLocal(STORAGE_KEYS.RECIPES, DEMO_RECIPES)
-      await this.callKitchenSync({ action: 'pushRecipes', recipes: DEMO_RECIPES })
-      return [...DEMO_RECIPES]
+      return []
     }
 
-    const alreadyMigrated = readLocal<boolean>(STORAGE_KEYS.DEMO_MIGRATED, false)
-    const migrated = stored.map(r => ensureRecipeCompat(r, !alreadyMigrated))
-
-    if (!alreadyMigrated) {
-      const existingIds = new Set(migrated.map(r => r.id))
-      for (const demo of [...DEMO_RECIPES].reverse()) {
-        if (!existingIds.has(demo.id)) {
-          migrated.unshift(demo)
-        }
-      }
-      writeLocal(STORAGE_KEYS.DEMO_MIGRATED, true)
-    }
-
-    writeLocal(STORAGE_KEYS.RECIPES, migrated)
-    return migrated
+    const normalized = stored.map(r => ensureRecipeCompat(r))
+    writeLocal(STORAGE_KEYS.RECIPES, normalized)
+    return normalized
   }
 
   async saveRecipe(recipe: Recipe): Promise<void> {
@@ -586,8 +488,7 @@ class HybridKitchenRepository implements KitchenRepository {
   async listFridgeItems(): Promise<FridgeItem[]> {
     const stored = readLocal<FridgeItem[] | null>(STORAGE_KEYS.FRIDGE, null)
     if (!stored) {
-      writeLocal(STORAGE_KEYS.FRIDGE, DEMO_FRIDGE_ITEMS)
-      return [...DEMO_FRIDGE_ITEMS]
+      return []
     }
     return stored.map(item => ({
       ...item,
@@ -602,7 +503,7 @@ class HybridKitchenRepository implements KitchenRepository {
 
   async listEvents(): Promise<MealEvent[]> {
     const cloudPull = await this.callKitchenSync({ action: 'pullAll' })
-    if (cloudPull?.ok && Array.isArray(cloudPull.events) && cloudPull.events.length > 0) {
+    if (cloudPull?.ok && Array.isArray(cloudPull.events)) {
       const remoteEvents = (cloudPull.events as MealEvent[]).map(evt => ({
         ...evt,
         orderedDishes: (evt.orderedDishes || []).map(d => ({
@@ -611,7 +512,7 @@ class HybridKitchenRepository implements KitchenRepository {
         })),
       }))
       writeLocal(STORAGE_KEYS.EVENTS, remoteEvents)
-      if (typeof cloudPull.activeEventId === 'string' && cloudPull.activeEventId) {
+      if (typeof cloudPull.activeEventId === 'string') {
         writeLocal(STORAGE_KEYS.ACTIVE_EVENT_ID, cloudPull.activeEventId)
       }
       return remoteEvents
@@ -619,15 +520,7 @@ class HybridKitchenRepository implements KitchenRepository {
 
     const stored = readLocal<MealEvent[] | null>(STORAGE_KEYS.EVENTS, null)
     if (!stored || stored.length === 0) {
-      const seeded = buildInitialEvents()
-      writeLocal(STORAGE_KEYS.EVENTS, seeded)
-      writeLocal(STORAGE_KEYS.ACTIVE_EVENT_ID, seeded[0].id)
-      await this.callKitchenSync({
-        action: 'pushEvents',
-        events: seeded,
-        activeEventId: seeded[0].id,
-      })
-      return seeded
+      return []
     }
     return stored.map(evt => ({
       ...evt,
@@ -696,10 +589,10 @@ class HybridKitchenRepository implements KitchenRepository {
       const role = (cloudRes.role as UserRole) || 'friend'
       const token = (cloudRes.inviteToken as string) || inviteToken
 
-      if (events.length > 0) writeLocal(STORAGE_KEYS.EVENTS, events)
-      if (recipes.length > 0) writeLocal(STORAGE_KEYS.RECIPES, recipes)
+      writeLocal(STORAGE_KEYS.EVENTS, events)
+      writeLocal(STORAGE_KEYS.RECIPES, recipes)
       if (tags.length > 0) writeLocal(STORAGE_KEYS.TAGS, tags)
-      if (taboos.length > 0) writeLocal(STORAGE_KEYS.TABOOS, taboos)
+      writeLocal(STORAGE_KEYS.TABOOS, taboos)
       if (Array.isArray(cloudRes.pantryStaples)) {
         writeLocal(STORAGE_KEYS.PANTRY_STAPLES, cloudRes.pantryStaples)
       }
