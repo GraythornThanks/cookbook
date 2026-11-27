@@ -1,9 +1,12 @@
 import type { FridgeItem, Recipe, ShoppingItem } from '@/types/domain'
-import { formatScaledNumber, scaleIngredients } from './scaler'
+import { formatScaledNumber, scaleIngredients, scaleIngredientsByMultiplier } from './scaler'
 
 export interface SelectedRecipePlan {
   recipe: Recipe
-  servings: number
+  /** 中式合餐制：本道菜做几份（默认 1 份即原配方用量，2 份即双倍用量） */
+  portions?: number
+  /** 兼容按人数等比换算的调用方式 */
+  servings?: number
 }
 
 export function aggregateShoppingList(
@@ -28,8 +31,15 @@ export function aggregateShoppingList(
 
   const buckets = new Map<string, Bucket>()
 
-  for (const { recipe, servings } of plans) {
-    const scaledList = scaleIngredients(recipe.ingredients, recipe.baseServings, servings)
+  for (const { recipe, portions, servings } of plans) {
+    const dishPortions = portions !== undefined && portions > 0 ? portions : undefined
+    const scaledList =
+      dishPortions !== undefined
+        ? scaleIngredientsByMultiplier(recipe.ingredients, dishPortions)
+        : scaleIngredients(recipe.ingredients, recipe.baseServings, servings)
+    const sourceLabel =
+      dishPortions && dishPortions > 1 ? `${recipe.title}×${dishPortions}` : recipe.title
+
     for (const ing of scaledList) {
       const key = ing.standardName
       let bucket = buckets.get(key)
@@ -45,7 +55,7 @@ export function aggregateShoppingList(
         buckets.set(key, bucket)
       }
 
-      bucket.sources.add(recipe.title)
+      bucket.sources.add(sourceLabel)
       if (ing.scaledAmount !== null) {
         const prev = bucket.unitAmounts.get(ing.unit) || 0
         bucket.unitAmounts.set(ing.unit, formatScaledNumber(prev + ing.scaledAmount))

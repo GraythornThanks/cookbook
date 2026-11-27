@@ -76,10 +76,28 @@ function onTapStepTime(stepNo: number, segKey: string, label: string, seconds: n
   })
 }
 
+const isOrderedInActiveEvent = computed(() =>
+  Boolean(recipe.value && kitchenStore.activeOrderedIds.has(recipe.value.id)),
+)
+
 async function orderThisDish() {
   if (!recipe.value) return
-  await kitchenStore.addDishToEvent(recipe.value.id, authStore.isOwner ? '主理人' : '好友')
-  uni.showToast({ title: '已加入本局菜单', icon: 'success' })
+  if (isOrderedInActiveEvent.value) {
+    uni.switchTab({ url: '/pages/events/index' })
+    return
+  }
+  const status = await kitchenStore.addDishToEvent(
+    recipe.value.id,
+    authStore.isOwner ? '主理人' : '好友',
+  )
+  if (status === 'locked') {
+    uni.showToast({ title: '当前饭局已截单，请先在饭局页重开', icon: 'none' })
+    return
+  }
+  uni.showToast({
+    title: `已加入「${kitchenStore.activeEvent?.title || '本局菜单'}」`,
+    icon: 'success',
+  })
 }
 
 function goEditRecipe() {
@@ -254,10 +272,15 @@ function startCookingMode() {
     <view class="fixed bottom-0 left-0 right-0 bg-white px-3 py-2 flex gap-2.5 border-t border-gray-100 z-10">
       <view
         v-if="authStore.canOrder"
-        class="flex-1 bg-brandLight text-brand text-center py-2.5 rounded-xl font-bold text-xs"
+        class="flex-1 text-center py-2.5 rounded-xl font-bold text-xs"
+        :class="
+          isOrderedInActiveEvent
+            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+            : 'bg-brandLight text-brand'
+        "
         @click="orderThisDish"
       >
-        + 加入点菜池
+        {{ isOrderedInActiveEvent ? '✓ 已在本局菜单（去查看）' : '+ 加入点菜池' }}
       </view>
       <view
         class="flex-1 bg-brand text-white text-center py-2.5 rounded-xl font-bold text-xs"

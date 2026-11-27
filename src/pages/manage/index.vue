@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { deviceAdapter } from '@/adapters/device'
 import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
@@ -10,10 +11,18 @@ import type { UserRole } from '@/types/domain'
 const authStore = useAuthStore()
 const recipeStore = useRecipeStore()
 const kitchenStore = useKitchenStore()
+const tabooInput = ref('')
 
 onShow(async () => {
-  await recipeStore.ensureLoaded()
+  await Promise.all([recipeStore.ensureLoaded(), authStore.initAuth()])
 })
+
+async function handleAddTaboo() {
+  const ok = await authStore.addFriendTaboo(tabooInput.value)
+  if (ok) {
+    tabooInput.value = ''
+  }
+}
 
 const roles: { value: UserRole; label: string }[] = [
   { value: 'owner', label: '厨房主理人（本人）' },
@@ -67,6 +76,40 @@ async function exportRecipesJson() {
         </view>
       </view>
       <text class="text-brand font-bold">➔</text>
+    </view>
+
+    <view class="bg-white rounded-2xl p-4 shadow-sm">
+      <view class="text-sm font-bold text-ink mb-2">好友饮食忌口档案（点菜自动碰撞提醒）</view>
+      <view class="flex flex-wrap gap-1.5 mb-2.5">
+        <view
+          v-for="t in authStore.friendTaboos"
+          :key="t"
+          class="inline-flex items-center gap-1 text-xs bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full"
+        >
+          <text>{{ t }}</text>
+          <text
+            v-if="authStore.canOrder"
+            class="text-muted font-bold pl-0.5"
+            @click="authStore.removeFriendTaboo(t)"
+          >
+            ✕
+          </text>
+        </view>
+      </view>
+      <view v-if="authStore.canOrder" class="flex gap-2">
+        <input
+          v-model="tabooInput"
+          placeholder="如：小美：不吃辣 / 阿杰：不吃香菜"
+          class="flex-1 bg-gray-50 rounded-xl px-3 py-1.5 text-xs border border-gray-200"
+          @confirm="handleAddTaboo"
+        />
+        <view
+          class="bg-brand text-white px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center"
+          @click="handleAddTaboo"
+        >
+          + 添加
+        </view>
+      </view>
     </view>
 
     <view class="bg-white rounded-2xl p-4 shadow-sm">

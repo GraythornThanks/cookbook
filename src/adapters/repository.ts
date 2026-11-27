@@ -8,9 +8,17 @@ const KEYS = {
   DEMO_MIGRATED: 'cookbook_batches_unified_v4',
   FRIDGE: 'cookbook_fridge_v1',
   SHOPPING: 'cookbook_shopping_v1',
-  EVENT: 'cookbook_active_event_v1',
+  LEGACY_EVENT: 'cookbook_active_event_v1',
+  EVENTS: 'cookbook_events_v2',
+  ACTIVE_EVENT_ID: 'cookbook_active_event_id_v2',
+  TABOOS: 'cookbook_friend_taboos_v1',
   ROLE: 'cookbook_user_role_v1',
 } as const
+
+export const DEFAULT_FRIEND_TABOOS: string[] = [
+  '阿杰：不吃香菜',
+  '小林：海鲜过敏',
+]
 
 function readLocal<T>(key: string, fallback: T): T {
   try {
@@ -70,6 +78,8 @@ function ensureRecipeCompat(
 export interface KitchenRepository {
   resolveUserRole(): Promise<UserRole>
   saveUserRole(role: UserRole): Promise<void>
+  listFriendTaboos(): Promise<string[]>
+  saveFriendTaboos(taboos: string[]): Promise<void>
   listTags(): Promise<string[]>
   saveTags(tags: string[]): Promise<void>
   listRecipes(): Promise<Recipe[]>
@@ -78,24 +88,73 @@ export interface KitchenRepository {
   deleteRecipe(id: string): Promise<void>
   listFridgeItems(): Promise<FridgeItem[]>
   saveFridgeItems(items: FridgeItem[]): Promise<void>
-  getActiveEvent(): Promise<MealEvent>
-  saveActiveEvent(event: MealEvent): Promise<void>
+  listEvents(): Promise<MealEvent[]>
+  saveEvents(events: MealEvent[]): Promise<void>
+  getActiveEventId(): Promise<string>
+  saveActiveEventId(eventId: string): Promise<void>
   getShoppingList(): Promise<ShoppingItem[]>
   saveShoppingList(items: ShoppingItem[]): Promise<void>
 }
 
-const defaultEvent: MealEvent = {
-  id: 'evt-weekend-dinner',
-  eventType: 'gathering',
-  title: '周末好友家宴点菜局',
-  mealDate: new Date().toISOString().slice(0, 10),
-  mealSlot: '家宴聚餐',
-  headcount: 4,
-  orderedDishes: [
-    { recipeId: 'demo-zhuhou-brisket', servings: 4, orderedBy: '阿杰', note: '想吃柱侯牛腩！' },
-    { recipeId: 'demo-crucian-tofu-soup', servings: 4, orderedBy: '主理人', note: '鲜美暖胃' },
-  ],
-  status: 'open',
+const todayStr = () => new Date().toISOString().slice(0, 10)
+
+function buildInitialEvents(): MealEvent[] {
+  const legacy = readLocal<MealEvent | null>(KEYS.LEGACY_EVENT, null)
+  const mainEvent: MealEvent = legacy
+    ? {
+        ...legacy,
+        orderedDishes: (legacy.orderedDishes || []).map(d => ({
+          ...d,
+          portions: d.portions && d.portions > 0 ? d.portions : 1,
+        })),
+      }
+    : {
+        id: 'evt-weekend-dinner',
+        eventType: 'gathering',
+        title: '周末好友家宴点菜局',
+        mealDate: todayStr(),
+        mealSlot: '家宴聚餐',
+        headcount: 4,
+        orderedDishes: [
+          {
+            recipeId: 'demo-zhuhou-brisket',
+            portions: 1,
+            orderedBy: '阿杰',
+            note: '想吃柱侯牛腩！',
+          },
+          {
+            recipeId: 'demo-crucian-tofu-soup',
+            portions: 1,
+            orderedBy: '主理人',
+            note: '鲜美暖胃',
+          },
+        ],
+        status: 'open',
+      }
+
+  const dailyPlan: MealEvent = {
+    id: 'evt-weekday-supper',
+    eventType: 'daily',
+    title: '工作日快手晚餐',
+    mealDate: todayStr(),
+    mealSlot: '晚餐',
+    orderedDishes: [
+      {
+        recipeId: 'demo-tomato-egg',
+        portions: 1,
+        orderedBy: '主理人',
+        note: '配米饭绝了',
+      },
+      {
+        recipeId: 'demo-garlic-broccoli',
+        portions: 1,
+        orderedBy: '主理人',
+      },
+    ],
+    status: 'open',
+  }
+
+  return mainEvent.id === dailyPlan.id ? [mainEvent] : [mainEvent, dailyPlan]
 }
 
 class HybridKitchenRepository implements KitchenRepository {
@@ -129,6 +188,19 @@ class HybridKitchenRepository implements KitchenRepository {
 
   async saveUserRole(role: UserRole): Promise<void> {
     writeLocal(KEYS.ROLE, role)
+  }
+
+  async listFriendTaboos(): Promise<string[]> {
+    const stored = readLocal<string[] | null>(KEYS.TABOOS, null)
+    if (!stored) {
+      writeLocal(KEYS.TABOOS, DEFAULT_FRIEND_TABOOS)
+      return [...DEFAULT_FRIEND_TABOOS]
+    }
+    return stored
+  }
+
+  async saveFriendTaboos(taboos: string[]): Promise<void> {
+    writeLocal(KEYS.TABOOS, taboos)
   }
 
   async listTags(): Promise<string[]> {
@@ -205,12 +277,38 @@ class HybridKitchenRepository implements KitchenRepository {
     writeLocal(KEYS.FRIDGE, items)
   }
 
-  async getActiveEvent(): Promise<MealEvent> {
-    return readLocal<MealEvent>(KEYS.EVENT, defaultEvent)
+  async listEvents(): Promise<MealEvent[]> {
+    const stored = readLocal<MealEvent[] | null>(KEYS.EVENTS, null)
+    if (!stored || stored.length === 0) {
+      const seeded = buildInitialEvents()
+      writeLocal(KEYS.EVENTS, seeded)
+      writeLocal(KEYS.ACTIVE_EVENT_ID, seeded[0].id)
+      return seeded
+    }
+    return stored.map(evt => ({
+      ...evt,
+      orderedDishes: (evt.orderedDishes || []).map(d => ({
+        ...d,
+        portions: d.portions && d.portions > 0 ? d.portions : 1,
+      })),
+    }))
   }
 
-  async saveActiveEvent(event: MealEvent): Promise<void> {
-    writeLocal(KEYS.EVENT, event)
+  async saveEvents(events: MealEvent[]): Promise<void> {
+    writeLocal(KEYS.EVENTS, events)
+  }
+
+  async getActiveEventId(): Promise<string> {
+    const storedId = readLocal<string>(KEYS.ACTIVE_EVENT_ID, '')
+    if (storedId) return storedId
+    const list = await this.listEvents()
+    const firstId = list[0]?.id || ''
+    if (firstId) writeLocal(KEYS.ACTIVE_EVENT_ID, firstId)
+    return firstId
+  }
+
+  async saveActiveEventId(eventId: string): Promise<void> {
+    writeLocal(KEYS.ACTIVE_EVENT_ID, eventId)
   }
 
   async getShoppingList(): Promise<ShoppingItem[]> {

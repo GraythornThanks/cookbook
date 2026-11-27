@@ -69,9 +69,16 @@ export interface Recipe {
   updatedAt: string
 }
 
+export type MealSlot = '早餐' | '午餐' | '晚餐' | '家宴聚餐'
+
+export type EventStatus = 'open' | 'locked' | 'done'
+
 export interface OrderedDish {
   recipeId: string
-  servings: number
+  /** 中式合餐单菜制作份数（默认 1 份，可调为 2 份双倍等） */
+  portions?: number
+  /** 兼容早期缓存的 servings 字段 */
+  servings?: number
   orderedBy: string
   note?: string
 }
@@ -81,10 +88,12 @@ export interface MealEvent {
   eventType: 'daily' | 'gathering'
   title: string
   mealDate: string
-  mealSlot: '早餐' | '午餐' | '晚餐' | '家宴聚餐'
-  headcount: number
+  mealSlot: MealSlot
+  /** 用餐人数（选填备忘，不强行放大单菜配方） */
+  headcount?: number
   orderedDishes: OrderedDish[]
-  status: 'open' | 'locked' | 'done'
+  status: EventStatus
+  createdAt?: string
 }
 
 export interface FridgeItem {

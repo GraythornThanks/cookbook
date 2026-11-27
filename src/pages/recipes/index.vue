@@ -18,6 +18,7 @@ onShow(async () => {
     kitchenStore.ensureInitialized(),
     timerStore.initTimers(),
   ])
+  kitchenStore.syncOrderTabBadge()
 })
 
 const activeFilterLabels = computed(() => [
@@ -42,6 +43,29 @@ function goTagManage() {
 
 function goFridgeMatch() {
   uni.navigateTo({ url: '/pages-event/match/index' })
+}
+
+function getOrderedPortions(recipeId: string): number {
+  const hit = kitchenStore.orderingEvent?.orderedDishes.find(d => d.recipeId === recipeId)
+  return hit ? (hit.portions && hit.portions > 0 ? hit.portions : 1) : 0
+}
+
+async function handleQuickOrder(recipeId: string) {
+  const res = await kitchenStore.quickToggleDishForOngoingEvent(recipeId)
+  if (res.action === 'locked') {
+    uni.showToast({
+      title: `「${res.eventTitle}」已截单，请先去点菜饭局重开`,
+      icon: 'none',
+    })
+    return
+  }
+  uni.showToast({
+    title:
+      res.action === 'added'
+        ? `已加入「${res.eventTitle}」`
+        : `已从「${res.eventTitle}」移出`,
+    icon: 'none',
+  })
 }
 
 function rollRandomToday() {
@@ -236,6 +260,28 @@ function rollRandomToday() {
                   </text>
                 </view>
               </view>
+
+              <!-- 右侧快捷加号：一键加入/移出当前进行中的点菜饭局 -->
+              <view
+                v-if="authStore.canOrder"
+                class="quick-add-zone"
+                @click.stop="handleQuickOrder(item.id)"
+              >
+                <view
+                  class="quick-add-btn"
+                  :class="{ 'is-ordered': kitchenStore.orderingDishIds.has(item.id) }"
+                >
+                  <text class="quick-add-icon">
+                    {{
+                      getOrderedPortions(item.id) > 1
+                        ? `×${getOrderedPortions(item.id)}`
+                        : kitchenStore.orderingDishIds.has(item.id)
+                          ? '✓'
+                          : '+'
+                    }}
+                  </text>
+                </view>
+              </view>
             </view>
           </view>
         </view>
@@ -330,5 +376,39 @@ function rollRandomToday() {
 
 .recipe-pane {
   height: 100%;
+}
+
+.quick-add-zone {
+  padding: 4px 0 4px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.quick-add-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  border: 1.5px solid #e06d3b;
+  background-color: #fff3ec;
+  color: #e06d3b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  transition: all 0.15s ease;
+}
+
+.quick-add-btn.is-ordered {
+  background-color: #e06d3b;
+  border-color: #e06d3b;
+  color: #ffffff;
+}
+
+.quick-add-icon {
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 700;
 }
 </style>
