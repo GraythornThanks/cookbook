@@ -4,12 +4,16 @@ import { useAuthStore } from '@/stores/auth'
 import { useKitchenStore } from '@/stores/kitchen'
 import { useTimerStore } from '@/stores/timer'
 
-onLaunch(async () => {
+onLaunch(async (launchOpts) => {
   const authStore = useAuthStore()
   const kitchenStore = useKitchenStore()
   const timerStore = useTimerStore()
+  await authStore.initAuth()
+  // 免备案体验版：除主理人本人外，其他微信成员打开直接进入纯粹的点菜页
+  if (authStore.enforceFriendOrderingOnly(launchOpts?.path)) {
+    return
+  }
   await Promise.all([
-    authStore.initAuth(),
     kitchenStore.ensureInitialized(),
     timerStore.initTimers(),
   ])

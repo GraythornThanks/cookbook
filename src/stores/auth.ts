@@ -21,16 +21,26 @@ export const useAuthStore = defineStore('auth', () => {
     return map[role.value]
   })
 
+  let inflightInit: Promise<void> | null = null
+
   async function initAuth(): Promise<void> {
-    const [resolvedRole, savedTaboos, token] = await Promise.all([
-      repository.resolveUserRole(),
-      repository.listFriendTaboos(),
-      repository.getInviteToken(),
-    ])
-    role.value = resolvedRole
-    friendTaboos.value = savedTaboos
-    inviteToken.value = token
-    ownerClaimCode.value = repository.getOwnerClaimCode()
+    if (inflightInit) {
+      return inflightInit
+    }
+    inflightInit = (async () => {
+      const [resolvedRole, savedTaboos, token] = await Promise.all([
+        repository.resolveUserRole(),
+        repository.listFriendTaboos(),
+        repository.getInviteToken(),
+      ])
+      role.value = resolvedRole
+      friendTaboos.value = savedTaboos
+      inviteToken.value = token
+      ownerClaimCode.value = repository.getOwnerClaimCode()
+    })().finally(() => {
+      inflightInit = null
+    })
+    return inflightInit
   }
 
   async function claimOwnerDevice(code: string): Promise<{ ok: boolean; message?: string }> {
@@ -53,8 +63,16 @@ export const useAuthStore = defineStore('auth', () => {
    * 受邀群友仅允许停留在专属点菜页 (/pages-event/invite/index)，
    * 若从微信最近使用列表进入主包 Tab 页则自动重定向回受邀点菜页，不暴露冰箱库存与厨房管理
    */
-  function enforceFriendOrderingOnly(): boolean {
+  function enforceFriendOrderingOnly(launchPath?: string): boolean {
     if (role.value !== 'friend') return false
+    const activeRoute =
+      launchPath
+      || (typeof getCurrentPages === 'function'
+        ? getCurrentPages()[getCurrentPages().length - 1]?.route || ''
+        : '')
+    if (activeRoute.includes('pages-event/invite/index')) {
+      return true
+    }
     if (typeof uni !== 'undefined' && typeof uni.reLaunch === 'function') {
       const tokenParam = inviteToken.value
         ? `?token=${encodeURIComponent(inviteToken.value)}`

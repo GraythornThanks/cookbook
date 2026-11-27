@@ -18,6 +18,7 @@ export const STORAGE_KEYS = {
   INVITE_TOKEN: 'cookbook_invite_token_v1',
   OWNER_CLAIM_CODE: 'cookbook_owner_claim_code_v1',
   CLIENT_UID: 'cookbook_client_uid_v1',
+  WX_SESSION_TOKEN: 'cookbook_wx_session_token_v1',
   DINER_NICKNAME: 'cookbook_diner_nickname_v1',
   ROLE: 'cookbook_user_role_v1',
 } as const
@@ -224,6 +225,7 @@ class HybridKitchenRepository implements KitchenRepository {
   private cloudEnvId = (import.meta.env.VITE_CLOUDBASE_ENV_ID as string | undefined) || ''
   private cloudHttpUrl = (import.meta.env.VITE_CLOUDBASE_HTTP_URL as string | undefined) || ''
   private cloudApi: WxCloudApi | null = null
+  private inflightRolePromise: Promise<UserRole> | null = null
 
   constructor() {
     this.initCloudIfAvailable()
@@ -253,11 +255,37 @@ class HybridKitchenRepository implements KitchenRepository {
     return uid
   }
 
+  private async obtainWechatLoginCodeIfNeeded(): Promise<string> {
+    const savedSession = readLocal<string>(STORAGE_KEYS.WX_SESSION_TOKEN, '')
+    if (savedSession) return ''
+    // #ifdef MP-WEIXIN
+    if (typeof uni !== 'undefined' && typeof uni.login === 'function') {
+      try {
+        const code = await new Promise<string>((resolve) => {
+          uni.login({
+            provider: 'weixin',
+            success: r => resolve(r.code || ''),
+            fail: () => resolve(''),
+          })
+        })
+        return code
+      } catch {
+        return ''
+      }
+    }
+    // #endif
+    return ''
+  }
+
   private async callKitchenSync(
     data: Record<string, unknown>,
   ): Promise<Record<string, unknown> | null> {
     const clientUid = this.getOrCreateClientUid()
-    const payload = { clientUid, ...data }
+    const sessionToken = readLocal<string>(STORAGE_KEYS.WX_SESSION_TOKEN, '')
+    const payload: Record<string, unknown> = { clientUid, ...data }
+    if (sessionToken) {
+      payload.sessionToken = sessionToken
+    }
 
     // 通道 A：腾讯云独立 CloudBase HTTP 网关（同时支持微信小程序与 Arch Linux 桌面浏览器 H5！）
     if (this.cloudHttpUrl && typeof uni !== 'undefined' && typeof uni.request === 'function') {
@@ -269,6 +297,7 @@ class HybridKitchenRepository implements KitchenRepository {
             header: {
               'Content-Type': 'application/json',
               'X-Client-Uid': clientUid,
+              ...(sessionToken ? { 'X-Session-Token': sessionToken } : {}),
             },
             data: payload,
             timeout: 10000,
@@ -277,9 +306,13 @@ class HybridKitchenRepository implements KitchenRepository {
           })
         })
         if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300 && res.data) {
-          return typeof res.data === 'string'
+          const parsed = typeof res.data === 'string'
             ? (JSON.parse(res.data) as Record<string, unknown>)
             : (res.data as Record<string, unknown>)
+          if (typeof parsed.sessionToken === 'string' && parsed.sessionToken) {
+            writeLocal(STORAGE_KEYS.WX_SESSION_TOKEN, parsed.sessionToken)
+          }
+          return parsed
         }
         return null
       } catch {
@@ -294,14 +327,32 @@ class HybridKitchenRepository implements KitchenRepository {
         name: 'kitchen-sync',
         data: payload,
       })
-      return (res?.result as Record<string, unknown>) || null
+      const parsed = (res?.result as Record<string, unknown>) || null
+      if (parsed && typeof parsed.sessionToken === 'string' && parsed.sessionToken) {
+        writeLocal(STORAGE_KEYS.WX_SESSION_TOKEN, parsed.sessionToken)
+      }
+      return parsed
     } catch {
       return null
     }
   }
 
   async resolveUserRole(): Promise<UserRole> {
-    const cloudBoot = await this.callKitchenSync({ action: 'bootstrap' })
+    if (this.inflightRolePromise) {
+      return this.inflightRolePromise
+    }
+    this.inflightRolePromise = this.doResolveUserRole().finally(() => {
+      this.inflightRolePromise = null
+    })
+    return this.inflightRolePromise
+  }
+
+  private async doResolveUserRole(): Promise<UserRole> {
+    const wxCode = await this.obtainWechatLoginCodeIfNeeded()
+    const cloudBoot = await this.callKitchenSync({
+      action: 'bootstrap',
+      ...(wxCode ? { wxCode } : {}),
+    })
     if (cloudBoot?.ok && typeof cloudBoot.role === 'string') {
       const remoteRole = cloudBoot.role as UserRole
       writeLocal(STORAGE_KEYS.ROLE, remoteRole)
@@ -317,7 +368,7 @@ class HybridKitchenRepository implements KitchenRepository {
       return remoteRole
     }
 
-    const defaultRole: UserRole = import.meta.env.DEV ? 'owner' : 'guest'
+    const defaultRole: UserRole = import.meta.env.DEV ? 'owner' : 'friend'
     return readLocal<UserRole>(STORAGE_KEYS.ROLE, defaultRole)
   }
 
@@ -331,9 +382,11 @@ class HybridKitchenRepository implements KitchenRepository {
 
   async claimOwnerByCode(code: string): Promise<{ ok: boolean; message?: string }> {
     const trimmed = code.trim()
+    const wxCode = await this.obtainWechatLoginCodeIfNeeded()
     const res = await this.callKitchenSync({
       action: 'claimOwner',
       claimCode: trimmed,
+      ...(wxCode ? { wxCode } : {}),
     })
     if (!res) {
       // 本地离线开发态下校验本地口令
@@ -621,11 +674,13 @@ class HybridKitchenRepository implements KitchenRepository {
     nickname?: string,
   ): Promise<InviteLandingPayload> {
     // 1. 若已接入微信云开发，优先走云函数完成跨设备真实鉴权与菜单拉取
+    const wxCode = await this.obtainWechatLoginCodeIfNeeded()
     const cloudRes = await this.callKitchenSync({
       action: 'enterEventInvite',
       eventId,
       inviteToken,
       nickname,
+      ...(wxCode ? { wxCode } : {}),
     })
     if (cloudRes) {
       if (!cloudRes.ok) {

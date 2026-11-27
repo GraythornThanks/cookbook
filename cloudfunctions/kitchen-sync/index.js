@@ -1,10 +1,13 @@
 const crypto = require('node:crypto')
+const https = require('node:https')
 const tcb = require('@cloudbase/node-sdk')
 
 const app = tcb.init({
   env: process.env.TCB_ENV || process.env.SCF_NAMESPACE || tcb.SYMBOL_CURRENT_ENV,
 })
 
+const WX_APPID = process.env.WX_APPID || 'wx82d86bd55c7064bf'
+const WX_APPSECRET = process.env.WX_APPSECRET || ''
 const ROW_KEY = 'primary_kitchen'
 
 let rowExists = false
@@ -16,19 +19,67 @@ const CORS_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-Client-Uid',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Client-Uid, X-Session-Token',
 }
 
 function genToken(prefix = 'inv') {
-  return `${prefix}-${crypto.randomBytes(5).toString('hex')}`
+  return `${prefix}-${crypto.randomBytes(8).toString('hex')}`
 }
 
-function createInitialState(firstOwnerUid) {
+function signOpenidToken(secret, openid) {
+  const sig = crypto.createHmac('sha256', secret).update(openid).digest('hex')
+  return `${openid}.${sig}`
+}
+
+function verifyOpenidToken(secret, token) {
+  if (!secret || !token || typeof token !== 'string') return ''
+  const dotIdx = token.lastIndexOf('.')
+  if (dotIdx <= 0) return ''
+  const openid = token.slice(0, dotIdx)
+  const sig = token.slice(dotIdx + 1)
+  const expected = crypto.createHmac('sha256', secret).update(openid).digest('hex')
+  if (sig.length !== expected.length) return ''
+  return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected)) ? openid : ''
+}
+
+function fetchWechatOpenid(jsCode) {
+  return new Promise((resolve) => {
+    if (!WX_APPSECRET || !jsCode) {
+      resolve('')
+      return
+    }
+    const url = `https://api.weixin.qq.com/sns/jscode2session?appid=${encodeURIComponent(
+      WX_APPID,
+    )}&secret=${encodeURIComponent(WX_APPSECRET)}&js_code=${encodeURIComponent(
+      jsCode,
+    )}&grant_type=authorization_code`
+
+    https
+      .get(url, (res) => {
+        let raw = ''
+        res.on('data', (chunk) => {
+          raw += chunk
+        })
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(raw)
+            resolve(typeof parsed.openid === 'string' ? parsed.openid : '')
+          } catch {
+            resolve('')
+          }
+        })
+      })
+      .on('error', () => resolve(''))
+  })
+}
+
+function createInitialState() {
   return {
-    version: 1,
-    ownerUids: firstOwnerUid ? [firstOwnerUid] : [],
+    version: 2,
+    sessionSecret: genToken('sec'),
+    ownerWechatOpenid: '',
+    ownerUids: [],
     ownerClaimCode: genToken('own').slice(0, 10),
-    friendUids: [],
     inviteToken: genToken('inv'),
     friendTaboos: ['阿杰：不吃香菜', '小林：海鲜过敏'],
     pantryStaples: null,
@@ -60,10 +111,14 @@ async function loadState(forceFresh = false) {
 
   if (Array.isArray(data) && data.length > 0 && data[0].payload) {
     rowExists = true
-    memoryState =
+    const parsed =
       typeof data[0].payload === 'string'
         ? JSON.parse(data[0].payload)
         : data[0].payload
+    if (!parsed.sessionSecret) {
+      parsed.sessionSecret = genToken('sec')
+    }
+    memoryState = parsed
     memoryLoadedAt = Date.now()
     return memoryState
   }
@@ -92,7 +147,6 @@ async function saveState(state) {
       updated_at: state.updatedAt,
     })
     if (error) {
-      // 并发首次插入冲突时回退为 update
       const retry = await rdb
         .from('kitchen_kv')
         .update({
@@ -109,40 +163,94 @@ async function saveState(state) {
   memoryLoadedAt = Date.now()
 }
 
-function resolveRole(uid, state) {
-  if (!uid || !state) return 'guest'
-  if (Array.isArray(state.ownerUids) && state.ownerUids.includes(uid)) {
+/**
+ * 免备案体验版极简两态鉴权：
+ * 1. 本人微信 (openid === ownerWechatOpenid) 或已认领的桌面端 (ownerUids) ➔ 'owner'（直接主理人）
+ * 2. 其他任何微信体验成员登录 ➔ 'friend'（只能进入点菜页点菜、填忌口与备注）
+ */
+function resolveExperienceRole(wxOpenid, clientUid, state) {
+  if (wxOpenid && state.ownerWechatOpenid && wxOpenid === state.ownerWechatOpenid) {
     return 'owner'
   }
-  if (Array.isArray(state.friendUids) && state.friendUids.includes(uid)) {
-    return 'friend'
+  if (clientUid && Array.isArray(state.ownerUids) && state.ownerUids.includes(clientUid)) {
+    return 'owner'
   }
-  return 'guest'
+  return 'friend'
 }
 
-async function handleAction(payload, headerUid) {
+async function handleAction(payload, headerUid, headerSessionToken) {
   const action = payload.action || 'bootstrap'
   const uid = String(payload.clientUid || headerUid || '').trim()
+  const rawToken = String(payload.sessionToken || headerSessionToken || '').trim()
 
   let state = await loadState(action !== 'pullAll')
+  let dirty = false
   if (!state) {
-    const firstOwner = payload.allowInitOwner !== false && uid ? uid : ''
-    state = createInitialState(firstOwner)
-    await saveState(state)
-  } else if (state.ownerUids.length === 0 && payload.allowInitOwner !== false && uid) {
-    state.ownerUids.push(uid)
+    state = createInitialState()
+    dirty = true
+  }
+
+  // 校验已有微信会话签名或通过 wx.login() 临时 code 换取真实微信 openid
+  let wxOpenid = verifyOpenidToken(state.sessionSecret, rawToken)
+  if (!wxOpenid && payload.wxCode) {
+    wxOpenid = await fetchWechatOpenid(String(payload.wxCode))
+  }
+
+  // 首次登录绑定主理人：
+  // - 若开启了 WX_APPSECRET，首个微信登录者永久绑定为唯一 ownerWechatOpenid；
+  // - 若尚未配 WX_APPSECRET（或本地桌面浏览器首次启动），回退至首个设备 UID 绑定为主理人。
+  if (payload.allowInitOwner !== false) {
+    if (wxOpenid && !state.ownerWechatOpenid) {
+      state.ownerWechatOpenid = wxOpenid
+      dirty = true
+    } else if (!WX_APPSECRET && !state.ownerWechatOpenid && state.ownerUids.length === 0 && uid) {
+      state.ownerUids.push(uid)
+      dirty = true
+    }
+  }
+
+  if (dirty) {
     await saveState(state)
   }
 
-  let role = resolveRole(uid, state)
+  const sessionToken = wxOpenid ? signOpenidToken(state.sessionSecret, wxOpenid) : ''
+  const role = resolveExperienceRole(wxOpenid, uid, state)
 
   if (action === 'bootstrap') {
     return {
       ok: true,
       role,
-      inviteToken: role === 'guest' ? '' : state.inviteToken,
+      sessionToken: sessionToken || undefined,
+      wxBound: Boolean(state.ownerWechatOpenid),
+      inviteToken: state.inviteToken,
       ownerClaimCode: role === 'owner' ? state.ownerClaimCode : '',
-      friendTaboos: role === 'guest' ? [] : state.friendTaboos || [],
+      friendTaboos: state.friendTaboos || [],
+    }
+  }
+
+  if (action === 'claimOwner') {
+    const code = String(payload.claimCode || '').trim()
+    if (!code || code !== state.ownerClaimCode) {
+      return { ok: false, message: '主理人登录口令不正确' }
+    }
+    if (wxOpenid) {
+      state.ownerWechatOpenid = wxOpenid
+    }
+    if (uid && !state.ownerUids.includes(uid)) {
+      state.ownerUids.push(uid)
+    }
+    await saveState(state)
+    return {
+      ok: true,
+      role: 'owner',
+      sessionToken: sessionToken || undefined,
+      inviteToken: state.inviteToken,
+      ownerClaimCode: state.ownerClaimCode,
+      friendTaboos: state.friendTaboos || [],
+      recipes: state.recipes || [],
+      events: state.events || [],
+      tags: state.tags || [],
+      activeEventId: state.activeEventId || '',
     }
   }
 
@@ -159,66 +267,39 @@ async function handleAction(payload, headerUid) {
     return { ok: true, ownerClaimCode: state.ownerClaimCode }
   }
 
-  if (action === 'claimOwner') {
-    const code = String(payload.claimCode || '').trim()
-    if (!uid) return { ok: false, message: '缺少设备标识' }
-    if (!code || code !== state.ownerClaimCode) {
-      return { ok: false, message: '主理人认领口令不正确' }
-    }
-    if (!state.ownerUids.includes(uid)) {
-      state.ownerUids.push(uid)
-      await saveState(state)
-    }
-    return {
-      ok: true,
-      role: 'owner',
-      inviteToken: state.inviteToken,
-      ownerClaimCode: state.ownerClaimCode,
-      friendTaboos: state.friendTaboos || [],
-      recipes: state.recipes || [],
-      events: state.events || [],
-      tags: state.tags || [],
-      activeEventId: state.activeEventId || '',
-    }
-  }
-
   if (action === 'rotateInviteToken') {
     if (role !== 'owner') {
       return { ok: false, message: '仅厨房主理人可重置邀请口令' }
     }
     state.inviteToken = genToken('inv')
-    state.friendUids = []
     await saveState(state)
     return { ok: true, inviteToken: state.inviteToken }
   }
 
   if (action === 'enterEventInvite') {
+    // 体验版模式下：主理人可看全部，其他登录成员自动作为点菜好友进入当前开放饭局
     const token = String(payload.inviteToken || '').trim()
-    if (role === 'guest') {
-      if (!token || token !== state.inviteToken) {
-        return { ok: false, message: '该饭局邀约链接已失效，请联系主理人重新分享' }
-      }
-      if (uid && !state.friendUids.includes(uid)) {
-        state.friendUids.push(uid)
-        await saveState(state)
-      }
-      role = 'friend'
+    if (role !== 'owner' && token && token !== state.inviteToken) {
+      return { ok: false, message: '该聚餐邀约链接已过期，请联系主理人获取最新卡片' }
     }
 
-    const allEvents = (state.events || []).filter(e =>
+    const openEvents = (state.events || []).filter(e =>
       role === 'owner' ? true : e.status !== 'done',
     )
     const targetEvent =
-      allEvents.find(e => e.id === payload.eventId)
-      || allEvents.find(e => e.status === 'open')
+      openEvents.find(e => e.id === payload.eventId)
+      || openEvents.find(e => e.id === state.activeEventId && e.status !== 'done')
+      || openEvents.find(e => e.status === 'open')
+      || openEvents[0]
       || null
 
     return {
       ok: true,
       role,
+      sessionToken: sessionToken || undefined,
       inviteToken: state.inviteToken,
       event: targetEvent,
-      events: targetEvent ? [targetEvent] : [],
+      events: role === 'owner' ? state.events || [] : targetEvent ? [targetEvent] : [],
       recipes: state.recipes || [],
       tags: state.tags || [],
       hideDemoRecipes: Boolean(state.hideDemoRecipes),
@@ -227,18 +308,6 @@ async function handleAction(payload, headerUid) {
   }
 
   if (action === 'friendMutateOrder') {
-    const token = String(payload.inviteToken || '').trim()
-    if (role === 'guest' && token && token === state.inviteToken) {
-      if (uid && !state.friendUids.includes(uid)) {
-        state.friendUids.push(uid)
-      }
-      role = 'friend'
-    }
-
-    if (role !== 'owner' && role !== 'friend') {
-      return { ok: false, message: '无点菜权限，请通过主理人分享卡片进入' }
-    }
-
     state = (await loadState(true)) || state
 
     if (payload.op === 'addTaboo' && payload.tabooRule) {
@@ -288,10 +357,10 @@ async function handleAction(payload, headerUid) {
       if (payload.note !== undefined) {
         dishes[idx].note = String(payload.note).trim().slice(0, 60) || undefined
       }
-      if (payload.portions && Number(payload.portions) > 0) {
+      if (role === 'owner' && payload.portions && Number(payload.portions) > 0) {
         dishes[idx].portions = Math.min(Number(payload.portions), 10)
       }
-    } else if (payload.op === 'removeDish' && idx >= 0) {
+    } else if (payload.op === 'removeDish' && idx >= 0 && role === 'owner') {
       dishes.splice(idx, 1)
     }
 
@@ -305,27 +374,27 @@ async function handleAction(payload, headerUid) {
     return {
       ok: true,
       role,
-      inviteToken: role === 'guest' ? '' : state.inviteToken,
+      sessionToken: sessionToken || undefined,
+      inviteToken: state.inviteToken,
       ownerClaimCode: role === 'owner' ? state.ownerClaimCode : '',
-      friendTaboos: role === 'guest' ? [] : state.friendTaboos || [],
+      friendTaboos: state.friendTaboos || [],
       pantryStaples: role === 'owner' ? state.pantryStaples || null : null,
-      hideDemoRecipes: role === 'guest' ? false : Boolean(state.hideDemoRecipes),
+      hideDemoRecipes: Boolean(state.hideDemoRecipes),
       tags: state.tags || [],
-      recipes: role === 'guest' ? allRecipes.filter(r => r.isPublicDemo) : allRecipes,
-      events: role === 'owner'
-        ? state.events || []
-        : role === 'friend'
-          ? (state.events || []).filter(e => e.status !== 'done')
-          : [],
-      activeEventId: role === 'guest' ? '' : state.activeEventId || '',
+      recipes: allRecipes,
+      events:
+        role === 'owner'
+          ? state.events || []
+          : (state.events || []).filter(e => e.status !== 'done'),
+      activeEventId: state.activeEventId || '',
     }
   }
 
-  if (action === 'pushEvents' && (role === 'owner' || role === 'friend')) {
+  if (action === 'pushEvents' && role === 'owner') {
     if (Array.isArray(payload.events)) {
       state.events = payload.events
     }
-    if (role === 'owner' && payload.activeEventId !== undefined) {
+    if (payload.activeEventId !== undefined) {
       state.activeEventId = payload.activeEventId
     }
     await saveState(state)
@@ -340,7 +409,7 @@ async function handleAction(payload, headerUid) {
     return { ok: true }
   }
 
-  if (action === 'pushSpaceMeta' && (role === 'owner' || role === 'friend')) {
+  if (action === 'pushSpaceMeta') {
     if (Array.isArray(payload.friendTaboos)) {
       state.friendTaboos = payload.friendTaboos
     }
@@ -389,9 +458,11 @@ exports.main = async (event) => {
 
   const headerUid =
     event?.headers?.['x-client-uid'] || event?.headers?.['X-Client-Uid'] || ''
+  const headerSessionToken =
+    event?.headers?.['x-session-token'] || event?.headers?.['X-Session-Token'] || ''
 
   try {
-    const result = await handleAction(payload, headerUid)
+    const result = await handleAction(payload, headerUid, headerSessionToken)
     if (isHttp) {
       return {
         statusCode: 200,
