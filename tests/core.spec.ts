@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { aggregateShoppingList } from '@/core/aggregator'
 import { DEFAULT_PANTRY_STAPLES, normalizeIngredient } from '@/core/dict/ingredients'
+import { buildFullBackupJson, formatRecipesToMarkdown, parseBackupPayload } from '@/core/exporter'
 import { matchRecipesByFridge } from '@/core/matcher'
 import { deriveIngredientsFromBowls, parseFreeIngredientLine, parseRecipeText } from '@/core/parser'
 import { DEMO_FRIDGE_ITEMS, DEMO_RECIPES } from '@/core/seed/demoRecipes'
 import { detectRecipeTabooConflicts } from '@/core/taboo'
 import { buildStepSegments } from '@/core/timerTokens'
+import { useAuthStore } from '@/stores/auth'
 import { useKitchenStore } from '@/stores/kitchen'
 import { matchesSelectedTags, useRecipeStore } from '@/stores/recipe'
 
@@ -320,5 +322,65 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     // 错误或已重置的口令将被拦截拒绝
     const enterBad = await kitchen.enterSharedInvite(party.id, 'inv-expired-wrong')
     expect(enterBad.ok).toBe(false)
+  })
+
+  it('supports editable pantry staples, demo-recipe visibility toggle (guest-safe), and JSON/Markdown export-import', async () => {
+    const mem = new Map<string, string>()
+    ;(globalThis as unknown as { uni: unknown }).uni = {
+      getStorageSync: (k: string) => mem.get(k) || '',
+      setStorageSync: (k: string, v: string) => mem.set(k, v),
+    }
+
+    setActivePinia(createPinia())
+    const auth = useAuthStore()
+    const recipeStore = useRecipeStore()
+    const kitchen = useKitchenStore()
+    await kitchen.ensureInitialized()
+
+    // 1. 常备底料编辑联动：将「小葱」移出常备库后，番茄炒蛋中的小葱不再默认折叠，进入待买清单
+    await kitchen.removePantryStaple('小葱')
+    const tomatoEgg = DEMO_RECIPES.find(r => r.id === 'demo-tomato-egg')!
+    const customList = aggregateShoppingList(
+      [{ recipe: tomatoEgg, portions: 1 }],
+      kitchen.pantryStaples,
+    )
+    const scallion = customList.find(i => i.standardName === '小葱')
+    expect(scallion?.isStaple).toBe(false)
+
+    // 2. 隐藏内置示例菜开关：主理人隐藏示例菜后仅看自录菜，但切换为访客提审态时仍完整展示示例菜
+    await recipeStore.upsertRecipe({
+      id: 'private-braised-pork',
+      title: '外婆红烧肉',
+      isPublicDemo: false,
+      isSignature: true,
+      tags: ['🐷 猪肉'],
+      ingredientBowls: [{ id: 'b1', name: '主料', items: ['五花肉 500g'] }],
+      ingredients: deriveIngredientsFromBowls([{ id: 'b1', name: '主料', items: ['五花肉 500g'] }]),
+      steps: [{ stepNo: 1, text: '小火慢炖 45 分钟收汁', timerSeconds: 2700 }],
+      note: '冰糖炒糖色更亮',
+      updatedAt: '2026-11-27',
+    })
+    await recipeStore.setHideDemoRecipes(true)
+    expect(recipeStore.visibleRecipes.map(r => r.title)).toEqual(['外婆红烧肉'])
+
+    await auth.switchRole('guest')
+    expect(recipeStore.visibleRecipes.length).toBeGreaterThanOrEqual(8)
+    await auth.switchRole('owner')
+
+    // 3. Markdown 导出与 JSON 备份导入无损回环
+    const md = formatRecipesToMarkdown(recipeStore.visibleRecipes)
+    expect(md).toContain('## 外婆红烧肉 `招牌`')
+    expect(md).toContain('- **主料**：五花肉 500g')
+
+    const backupJson = buildFullBackupJson({
+      recipes: recipeStore.visibleRecipes,
+      tags: ['🐷 猪肉', '🦆 鸭肉'],
+      pantryStaples: kitchen.pantryStaples,
+      friendTaboos: ['小王：免葱'],
+    })
+    const parsed = parseBackupPayload(backupJson)
+    expect(parsed.ok).toBe(true)
+    expect(parsed.recipes[0].title).toBe('外婆红烧肉')
+    expect(parsed.tags).toContain('🦆 鸭肉')
   })
 })

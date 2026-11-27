@@ -141,10 +141,7 @@ const orderedCards = computed(() => {
 })
 
 const drawerRecipes = computed(() => {
-  const base =
-    authStore.role === 'guest'
-      ? recipeStore.recipes.filter(r => r.isPublicDemo)
-      : recipeStore.recipes
+  const base = recipeStore.browseableRecipes
 
   const kw = drawerKeyword.value.trim().toLowerCase()
   const normKw = kw ? normalizeIngredient(kw).standardName.toLowerCase() : ''

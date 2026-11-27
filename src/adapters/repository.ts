@@ -1,4 +1,4 @@
-import { inferDefaultStorageZone } from '@/core/dict/ingredients'
+import { DEFAULT_PANTRY_STAPLES, inferDefaultStorageZone } from '@/core/dict/ingredients'
 import { legacyIngredientsToBowls } from '@/core/parser'
 import { DEMO_FRIDGE_ITEMS, DEMO_RECIPES, INITIAL_RECIPE_TAGS } from '@/core/seed/demoRecipes'
 import type { FridgeItem, MealEvent, Recipe, ShoppingItem, UserRole } from '@/types/domain'
@@ -13,6 +13,8 @@ export const STORAGE_KEYS = {
   EVENTS: 'cookbook_events_v2',
   ACTIVE_EVENT_ID: 'cookbook_active_event_id_v2',
   TABOOS: 'cookbook_friend_taboos_v1',
+  PANTRY_STAPLES: 'cookbook_pantry_staples_v1',
+  HIDE_DEMOS: 'cookbook_hide_demos_v1',
   INVITE_TOKEN: 'cookbook_invite_token_v1',
   OWNER_CLAIM_CODE: 'cookbook_owner_claim_code_v1',
   CLIENT_UID: 'cookbook_client_uid_v1',
@@ -92,6 +94,8 @@ export interface InviteLandingPayload {
   events?: MealEvent[]
   recipes?: Recipe[]
   tags?: string[]
+  pantryStaples?: string[]
+  hideDemoRecipes?: boolean
   friendTaboos?: string[]
 }
 
@@ -118,6 +122,10 @@ export interface KitchenRepository {
   saveDinerNickname(name: string): void
   listFriendTaboos(): Promise<string[]>
   saveFriendTaboos(taboos: string[]): Promise<void>
+  listPantryStaples(): Promise<string[]>
+  savePantryStaples(staples: string[]): Promise<void>
+  getHideDemoRecipes(): Promise<boolean>
+  saveHideDemoRecipes(hide: boolean): Promise<void>
   listTags(): Promise<string[]>
   saveTags(tags: string[]): Promise<void>
   listRecipes(): Promise<Recipe[]>
@@ -386,6 +394,29 @@ class HybridKitchenRepository implements KitchenRepository {
     await this.callKitchenSync({ action: 'pushSpaceMeta', friendTaboos: taboos })
   }
 
+  async listPantryStaples(): Promise<string[]> {
+    const stored = readLocal<string[] | null>(STORAGE_KEYS.PANTRY_STAPLES, null)
+    if (!stored) {
+      writeLocal(STORAGE_KEYS.PANTRY_STAPLES, DEFAULT_PANTRY_STAPLES)
+      return [...DEFAULT_PANTRY_STAPLES]
+    }
+    return stored
+  }
+
+  async savePantryStaples(staples: string[]): Promise<void> {
+    writeLocal(STORAGE_KEYS.PANTRY_STAPLES, staples)
+    await this.callKitchenSync({ action: 'pushSpaceMeta', pantryStaples: staples })
+  }
+
+  async getHideDemoRecipes(): Promise<boolean> {
+    return Boolean(readLocal<boolean>(STORAGE_KEYS.HIDE_DEMOS, false))
+  }
+
+  async saveHideDemoRecipes(hide: boolean): Promise<void> {
+    writeLocal(STORAGE_KEYS.HIDE_DEMOS, hide)
+    await this.callKitchenSync({ action: 'pushSpaceMeta', hideDemoRecipes: hide })
+  }
+
   async listTags(): Promise<string[]> {
     const stored = readLocal<string[] | null>(STORAGE_KEYS.TAGS, null)
     if (!stored) {
@@ -402,10 +433,21 @@ class HybridKitchenRepository implements KitchenRepository {
 
   async listRecipes(): Promise<Recipe[]> {
     const cloudPull = await this.callKitchenSync({ action: 'pullAll' })
-    if (cloudPull?.ok && Array.isArray(cloudPull.recipes) && cloudPull.recipes.length > 0) {
-      const remoteRecipes = (cloudPull.recipes as Recipe[]).map(r => ensureRecipeCompat(r, false))
-      writeLocal(STORAGE_KEYS.RECIPES, remoteRecipes)
-      return remoteRecipes
+    if (cloudPull?.ok) {
+      if (Array.isArray(cloudPull.pantryStaples)) {
+        writeLocal(STORAGE_KEYS.PANTRY_STAPLES, cloudPull.pantryStaples)
+      }
+      if (typeof cloudPull.hideDemoRecipes === 'boolean') {
+        writeLocal(STORAGE_KEYS.HIDE_DEMOS, cloudPull.hideDemoRecipes)
+      }
+      if (Array.isArray(cloudPull.tags) && cloudPull.tags.length > 0) {
+        writeLocal(STORAGE_KEYS.TAGS, cloudPull.tags)
+      }
+      if (Array.isArray(cloudPull.recipes) && cloudPull.recipes.length > 0) {
+        const remoteRecipes = (cloudPull.recipes as Recipe[]).map(r => ensureRecipeCompat(r, false))
+        writeLocal(STORAGE_KEYS.RECIPES, remoteRecipes)
+        return remoteRecipes
+      }
     }
 
     const stored = readLocal<Array<Recipe & { coverEmoji?: string }> | null>(
@@ -575,6 +617,12 @@ class HybridKitchenRepository implements KitchenRepository {
       if (recipes.length > 0) writeLocal(STORAGE_KEYS.RECIPES, recipes)
       if (tags.length > 0) writeLocal(STORAGE_KEYS.TAGS, tags)
       if (taboos.length > 0) writeLocal(STORAGE_KEYS.TABOOS, taboos)
+      if (Array.isArray(cloudRes.pantryStaples)) {
+        writeLocal(STORAGE_KEYS.PANTRY_STAPLES, cloudRes.pantryStaples)
+      }
+      if (typeof cloudRes.hideDemoRecipes === 'boolean') {
+        writeLocal(STORAGE_KEYS.HIDE_DEMOS, cloudRes.hideDemoRecipes)
+      }
       writeLocal(STORAGE_KEYS.ROLE, role)
       writeLocal(STORAGE_KEYS.INVITE_TOKEN, token)
 
@@ -586,6 +634,13 @@ class HybridKitchenRepository implements KitchenRepository {
         events,
         recipes,
         tags,
+        pantryStaples: Array.isArray(cloudRes.pantryStaples)
+          ? (cloudRes.pantryStaples as string[])
+          : undefined,
+        hideDemoRecipes:
+          typeof cloudRes.hideDemoRecipes === 'boolean'
+            ? cloudRes.hideDemoRecipes
+            : undefined,
         friendTaboos: taboos,
       }
     }

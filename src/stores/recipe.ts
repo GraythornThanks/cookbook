@@ -13,6 +13,7 @@ export function matchesSelectedTags(recipeTags: string[], selectedTags: string[]
 export const useRecipeStore = defineStore('recipe', () => {
   const recipes = ref<Recipe[]>([])
   const managedTags = ref<string[]>([])
+  const hideDemoRecipes = ref(false)
   const keyword = ref('')
   const selectedFilterTags = ref<string[]>([])
   const onlySignature = ref(false)
@@ -20,10 +21,19 @@ export const useRecipeStore = defineStore('recipe', () => {
 
   const authStore = useAuthStore()
 
+  // 按角色与「隐藏示例菜」开关过滤后的可浏览菜谱池（未受邀访客/微信提审员始终可见示例菜）
+  const browseableRecipes = computed(() => {
+    if (authStore.role === 'guest') {
+      return recipes.value.filter(r => r.isPublicDemo)
+    }
+    if (hideDemoRecipes.value) {
+      return recipes.value.filter(r => !r.isPublicDemo)
+    }
+    return recipes.value
+  })
+
   const visibleRecipes = computed(() => {
-    const base = authStore.role === 'guest'
-      ? recipes.value.filter(r => r.isPublicDemo)
-      : recipes.value
+    const base = browseableRecipes.value
 
     const kw = keyword.value.trim().toLowerCase()
     const normKw = kw ? normalizeIngredient(kw).standardName.toLowerCase() : ''
@@ -57,7 +67,7 @@ export const useRecipeStore = defineStore('recipe', () => {
   const allIngredientTags = computed(() => {
     const ordered: string[] = [...managedTags.value]
     const set = new Set(ordered)
-    for (const r of recipes.value) {
+    for (const r of browseableRecipes.value) {
       for (const t of r.tags) {
         if (!set.has(t)) {
           set.add(t)
@@ -114,14 +124,68 @@ export const useRecipeStore = defineStore('recipe', () => {
 
   async function ensureLoaded(): Promise<void> {
     if (!loaded.value) {
-      const [loadedRecipes, loadedTags] = await Promise.all([
+      const [loadedRecipes, loadedTags, savedHideDemos] = await Promise.all([
         repository.listRecipes(),
         repository.listTags(),
+        repository.getHideDemoRecipes(),
       ])
       recipes.value = loadedRecipes
       managedTags.value = loadedTags
+      hideDemoRecipes.value = savedHideDemos
       loaded.value = true
     }
+  }
+
+  async function setHideDemoRecipes(hide: boolean): Promise<void> {
+    hideDemoRecipes.value = hide
+    await repository.saveHideDemoRecipes(hide)
+  }
+
+  async function importRecipes(
+    incoming: Recipe[],
+    mode: 'merge' | 'replace',
+    extraTags?: string[],
+  ): Promise<number> {
+    await ensureLoaded()
+    const tagSet = new Set(managedTags.value)
+    if (extraTags) {
+      for (const t of extraTags) {
+        if (t && t !== '全部' && t !== '招牌') tagSet.add(t)
+      }
+    }
+    for (const r of incoming) {
+      for (const t of r.tags) {
+        if (t && t !== '全部' && t !== '招牌') tagSet.add(t)
+      }
+    }
+    managedTags.value = Array.from(tagSet)
+
+    if (mode === 'replace') {
+      // 全量覆盖时仍保留内置示例菜在底层（可通过「隐藏内置示例菜」开关隐藏），保障微信访客态永不空白
+      const demos = recipes.value.filter(r => r.isPublicDemo)
+      const incomingIds = new Set(incoming.map(r => r.id))
+      recipes.value = [
+        ...incoming,
+        ...demos.filter(d => !incomingIds.has(d.id)),
+      ]
+    } else {
+      const merged = [...recipes.value]
+      for (const item of incoming) {
+        const idx = merged.findIndex(r => r.id === item.id || r.title === item.title)
+        if (idx >= 0) {
+          merged[idx] = { ...item, id: merged[idx].id }
+        } else {
+          merged.unshift(item)
+        }
+      }
+      recipes.value = merged
+    }
+
+    await Promise.all([
+      repository.saveAllRecipes(recipes.value),
+      repository.saveTags(managedTags.value),
+    ])
+    return incoming.length
   }
 
   function getById(id: string): Recipe | undefined {
@@ -221,7 +285,7 @@ export const useRecipeStore = defineStore('recipe', () => {
   }
 
   function pickRandomCombo(): Recipe[] {
-    const pool = visibleRecipes.value.length > 0 ? visibleRecipes.value : recipes.value
+    const pool = visibleRecipes.value.length > 0 ? visibleRecipes.value : browseableRecipes.value
     const shuffled = [...pool].sort(() => Math.random() - 0.5)
     return shuffled.slice(0, 2)
   }
@@ -229,6 +293,8 @@ export const useRecipeStore = defineStore('recipe', () => {
   return {
     recipes,
     managedTags,
+    hideDemoRecipes,
+    browseableRecipes,
     keyword,
     selectedFilterTags,
     onlySignature,
@@ -240,6 +306,8 @@ export const useRecipeStore = defineStore('recipe', () => {
     toggleTagCheck,
     clearFilters,
     ensureLoaded,
+    setHideDemoRecipes,
+    importRecipes,
     getById,
     upsertRecipe,
     removeRecipe,

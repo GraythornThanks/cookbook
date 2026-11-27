@@ -135,7 +135,7 @@ const filteredMenu = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
   const normKw = kw ? normalizeIngredient(kw).standardName.toLowerCase() : ''
 
-  return recipeStore.recipes
+  return recipeStore.browseableRecipes
     .filter((r) => {
       if (selectedTag.value === '招牌' && !r.isSignature) return false
       if (

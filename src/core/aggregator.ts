@@ -60,7 +60,7 @@ export function aggregateShoppingList(
           unitAmounts: new Map(),
           fuzzyNotes: new Set(),
           sources: new Set(),
-          isStaple: stapleSet.has(key) || ing.role === 'seasoning',
+          isStaple: stapleSet.has(key),
         }
         buckets.set(key, bucket)
       }

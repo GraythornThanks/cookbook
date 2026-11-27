@@ -31,6 +31,8 @@ function createInitialState(firstOwnerUid) {
     friendUids: [],
     inviteToken: genToken('inv'),
     friendTaboos: ['阿杰：不吃香菜', '小林：海鲜过敏'],
+    pantryStaples: null,
+    hideDemoRecipes: false,
     tags: [],
     recipes: [],
     events: [],
@@ -204,6 +206,8 @@ async function handleAction(payload, headerUid) {
       events: allEvents,
       recipes: state.recipes || [],
       tags: state.tags || [],
+      pantryStaples: state.pantryStaples || null,
+      hideDemoRecipes: Boolean(state.hideDemoRecipes),
       friendTaboos: state.friendTaboos || [],
     }
   }
@@ -290,6 +294,8 @@ async function handleAction(payload, headerUid) {
       inviteToken: role === 'guest' ? '' : state.inviteToken,
       ownerClaimCode: role === 'owner' ? state.ownerClaimCode : '',
       friendTaboos: state.friendTaboos || [],
+      pantryStaples: state.pantryStaples || null,
+      hideDemoRecipes: Boolean(state.hideDemoRecipes),
       tags: state.tags || [],
       recipes: role === 'guest' ? allRecipes.filter(r => r.isPublicDemo) : allRecipes,
       events: role === 'guest' ? [] : state.events || [],
@@ -320,8 +326,12 @@ async function handleAction(payload, headerUid) {
     if (Array.isArray(payload.friendTaboos)) {
       state.friendTaboos = payload.friendTaboos
     }
-    if (role === 'owner' && Array.isArray(payload.tags)) {
-      state.tags = payload.tags
+    if (role === 'owner') {
+      if (Array.isArray(payload.tags)) state.tags = payload.tags
+      if (Array.isArray(payload.pantryStaples)) state.pantryStaples = payload.pantryStaples
+      if (typeof payload.hideDemoRecipes === 'boolean') {
+        state.hideDemoRecipes = payload.hideDemoRecipes
+      }
     }
     await saveState(state)
     return { ok: true }

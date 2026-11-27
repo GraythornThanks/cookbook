@@ -98,7 +98,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
   })
 
   const fridgeMatches = computed(() =>
-    matchRecipesByFridge(recipeStore.visibleRecipes, fridgeItems.value, pantryStaples.value),
+    matchRecipesByFridge(recipeStore.browseableRecipes, fridgeItems.value, pantryStaples.value),
   )
 
   const fridgeNameSet = computed(
@@ -168,6 +168,8 @@ export const useKitchenStore = defineStore('kitchen', () => {
         e.key === STORAGE_KEYS.EVENTS
         || e.key === STORAGE_KEYS.TABOOS
         || e.key === STORAGE_KEYS.RECIPES
+        || e.key === STORAGE_KEYS.PANTRY_STAPLES
+        || e.key === STORAGE_KEYS.HIDE_DEMOS
       ) {
         await refreshEventsAndTaboos()
       }
@@ -175,14 +177,19 @@ export const useKitchenStore = defineStore('kitchen', () => {
   }
 
   async function refreshEventsAndTaboos(): Promise<void> {
-    const [latestEvents, latestTaboos, latestRecipes] = await Promise.all([
-      repository.listEvents(),
-      repository.listFriendTaboos(),
-      repository.listRecipes(),
-    ])
+    const [latestEvents, latestTaboos, latestRecipes, latestStaples, latestHideDemos] =
+      await Promise.all([
+        repository.listEvents(),
+        repository.listFriendTaboos(),
+        repository.listRecipes(),
+        repository.listPantryStaples(),
+        repository.getHideDemoRecipes(),
+      ])
     events.value = latestEvents
     authStore.friendTaboos = latestTaboos
     recipeStore.recipes = latestRecipes
+    pantryStaples.value = latestStaples
+    recipeStore.hideDemoRecipes = latestHideDemos
     if (!events.value.some(evt => evt.id === activeEventId.value)) {
       activeEventId.value = ongoingEvents.value[0]?.id || events.value[0]?.id || ''
     }
@@ -193,12 +200,14 @@ export const useKitchenStore = defineStore('kitchen', () => {
     bindCrossTabSyncIfH5()
     if (initialized.value) return
     await Promise.all([recipeStore.ensureLoaded(), authStore.initAuth()])
-    const [loadedEvents, savedActiveId, loadedFridge, loadedShopping] = await Promise.all([
-      repository.listEvents(),
-      repository.getActiveEventId(),
-      repository.listFridgeItems(),
-      repository.getShoppingList(),
-    ])
+    const [loadedEvents, savedActiveId, loadedFridge, loadedShopping, loadedStaples] =
+      await Promise.all([
+        repository.listEvents(),
+        repository.getActiveEventId(),
+        repository.listFridgeItems(),
+        repository.getShoppingList(),
+        repository.listPantryStaples(),
+      ])
     events.value = loadedEvents
     activeEventId.value =
       loadedEvents.some(e => e.id === savedActiveId)
@@ -206,6 +215,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
         : loadedEvents[0]?.id || ''
     fridgeItems.value = loadedFridge
     shoppingItems.value = loadedShopping
+    pantryStaples.value = loadedStaples
     dinerNickname.value = repository.getDinerNickname()
     initialized.value = true
     syncOrderTabBadge()
@@ -514,6 +524,12 @@ export const useKitchenStore = defineStore('kitchen', () => {
       }
       if (payload.tags && payload.tags.length > 0) {
         recipeStore.managedTags = payload.tags
+      }
+      if (payload.pantryStaples) {
+        pantryStaples.value = payload.pantryStaples
+      }
+      if (typeof payload.hideDemoRecipes === 'boolean') {
+        recipeStore.hideDemoRecipes = payload.hideDemoRecipes
       }
       if (payload.events && payload.events.length > 0) {
         events.value = payload.events
@@ -940,6 +956,46 @@ export const useKitchenStore = defineStore('kitchen', () => {
     await repository.saveFridgeItems(fridgeItems.value)
   }
 
+  // ==================== Tab 4: 厨房常备底料库管理 ====================
+
+  async function syncShoppingStapleFlags(): Promise<void> {
+    if (shoppingItems.value.length === 0) return
+    const stapleSet = new Set(pantryStaples.value)
+    for (const item of shoppingItems.value) {
+      if (item.isManual) continue
+      item.isStaple = stapleSet.has(item.standardName)
+    }
+    await repository.saveShoppingList(shoppingItems.value)
+  }
+
+  async function addPantryStaple(rawName: string): Promise<{ ok: boolean; standardName: string }> {
+    await ensureInitialized()
+    const clean = rawName.trim()
+    if (!clean) return { ok: false, standardName: '' }
+    const std = normalizeIngredient(clean).standardName
+    if (pantryStaples.value.includes(std)) {
+      return { ok: false, standardName: std }
+    }
+    pantryStaples.value.push(std)
+    await repository.savePantryStaples(pantryStaples.value)
+    await syncShoppingStapleFlags()
+    return { ok: true, standardName: std }
+  }
+
+  async function removePantryStaple(targetName: string): Promise<void> {
+    await ensureInitialized()
+    pantryStaples.value = pantryStaples.value.filter(s => s !== targetName)
+    await repository.savePantryStaples(pantryStaples.value)
+    await syncShoppingStapleFlags()
+  }
+
+  async function resetDefaultPantryStaples(): Promise<void> {
+    await ensureInitialized()
+    pantryStaples.value = [...DEFAULT_PANTRY_STAPLES]
+    await repository.savePantryStaples(pantryStaples.value)
+    await syncShoppingStapleFlags()
+  }
+
   return {
     events,
     activeEventId,
@@ -998,5 +1054,8 @@ export const useKitchenStore = defineStore('kitchen', () => {
     toggleFridgeUrgent,
     updateFridgeItemMeta,
     removeFridgeItem,
+    addPantryStaple,
+    removePantryStaple,
+    resetDefaultPantryStaples,
   }
 })
