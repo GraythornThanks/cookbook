@@ -11,6 +11,12 @@ const kitchenStore = useKitchenStore()
 const timerStore = useTimerStore()
 
 onShow(async () => {
+  await authStore.initAuth()
+  if (authStore.enforceFriendOrderingOnly()) return
+  if (!authStore.isOwner) {
+    uni.switchTab({ url: '/pages/recipes/index' })
+    return
+  }
   await Promise.all([kitchenStore.ensureInitialized(), timerStore.initTimers()])
 })
 

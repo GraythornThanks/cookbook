@@ -271,7 +271,7 @@ function startCookingMode() {
     <!-- 紧凑底部悬浮操作栏 -->
     <view class="fixed bottom-0 left-0 right-0 bg-white px-3 py-2 flex gap-2.5 border-t border-gray-100 z-10">
       <view
-        v-if="authStore.canOrder"
+        v-if="authStore.isOwner"
         class="flex-1 text-center py-2.5 rounded-xl font-bold text-xs"
         :class="
           isOrderedInActiveEvent

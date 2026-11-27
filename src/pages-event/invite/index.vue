@@ -7,14 +7,14 @@ import { detectRecipeTabooConflicts } from '@/core/taboo'
 import { useAuthStore } from '@/stores/auth'
 import { useKitchenStore } from '@/stores/kitchen'
 import { matchesSelectedTags, useRecipeStore } from '@/stores/recipe'
-import type { OrderedDish } from '@/types/domain'
+import type { OrderedDish, Recipe } from '@/types/domain'
 
 const authStore = useAuthStore()
 const kitchenStore = useKitchenStore()
 const recipeStore = useRecipeStore()
 
 const QUICK_TABOO_CHIPS = ['不吃香菜', '不吃辣', '海鲜过敏', '免葱蒜'] as const
-const QUICK_NOTE_CHIPS = ['少辣', '微辣', '免香菜', '免葱蒜', '多汤汁', '双倍肉'] as const
+const QUICK_NOTE_CHIPS = ['少辣', '微辣', '免香菜', '免葱蒜', '多汤汁', '清淡点'] as const
 
 const inviteEventId = ref('')
 const inviteToken = ref('')
@@ -33,9 +33,12 @@ const selectedTag = ref('全部')
 
 const editingNoteRecipeId = ref('')
 const noteDraft = ref('')
-const portionsDraft = ref(1)
 
 const showTrayDrawer = ref(false)
+const previewRecipe = ref<Recipe | null>(null)
+
+const showOwnerLoginModal = ref(false)
+const ownerCodeInput = ref('')
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
@@ -47,8 +50,12 @@ function syncNavBar() {
 }
 
 onLoad(async (query) => {
+  await authStore.initAuth()
   inviteEventId.value = typeof query?.eventId === 'string' ? query.eventId : ''
-  inviteToken.value = typeof query?.token === 'string' ? query.token : ''
+  inviteToken.value =
+    typeof query?.token === 'string' && query.token
+      ? query.token
+      : authStore.inviteToken
 
   loading.value = true
   const savedName = kitchenStore.dinerNickname
@@ -60,7 +67,7 @@ onLoad(async (query) => {
   loading.value = false
 
   if (!res.ok) {
-    inviteError.value = res.message || '该饭局邀约链接已失效'
+    inviteError.value = res.message || '该聚餐邀约链接已失效，请让主理人重新分享'
     return
   }
 
@@ -70,7 +77,6 @@ onLoad(async (query) => {
   nickname.value = kitchenStore.dinerNickname || ''
   syncNavBar()
 
-  // 云端模式下每 8 秒轻量拉取一次群友最新点菜动态
   pollTimer = setInterval(() => {
     kitchenStore.refreshEventsAndTaboos()
   }, 8000)
@@ -96,13 +102,15 @@ onShareAppMessage(() => {
     evt?.id || inviteEventId.value,
   )}&token=${encodeURIComponent(inviteToken.value || authStore.inviteToken)}`
   return {
-    title: evt ? `🍽️ 快来点菜：${evt.title}（${evt.mealDate} ${evt.mealSlot}）` : '快来私房菜单点菜吧',
+    title: evt ? `🍽️ 快来点菜：${evt.title}（${evt.mealDate} ${evt.mealSlot}）` : '快来聚餐点菜吧',
     path,
   }
 })
 
 const targetEvent = computed(() =>
-  kitchenStore.events.find(e => e.id === inviteEventId.value) || kitchenStore.activeEvent,
+  kitchenStore.events.find(e => e.id === inviteEventId.value)
+  || kitchenStore.ongoingEvents[0]
+  || kitchenStore.activeEvent,
 )
 
 const isEventOpen = computed(() => targetEvent.value?.status === 'open')
@@ -262,7 +270,6 @@ function toggleNoteEditor(recipeId: string, ordered: OrderedDish) {
   }
   editingNoteRecipeId.value = recipeId
   noteDraft.value = ordered.note || ''
-  portionsDraft.value = ordered.portions && ordered.portions > 0 ? ordered.portions : 1
 }
 
 function appendNoteChip(chip: string) {
@@ -287,7 +294,6 @@ async function saveDishNote(recipeId: string) {
     op: 'updateNote',
     recipeId,
     note: noteDraft.value,
-    portions: portionsDraft.value,
   })
   if (res.ok) {
     editingNoteRecipeId.value = ''
@@ -317,7 +323,7 @@ async function submitMyTaboo(text: string) {
   })
   if (res.ok) {
     customTabooText.value = ''
-    uni.showToast({ title: `已同步忌口「${fullRule}」`, icon: 'success' })
+    uni.showToast({ title: `已登记忌口「${fullRule}」`, icon: 'success' })
   }
 }
 
@@ -325,52 +331,77 @@ async function copyInviteUrlForFriends() {
   if (!targetEvent.value) return
   const url = kitchenStore.buildH5InviteUrl(targetEvent.value.id)
   const ok = await deviceAdapter.copyText(
-    `🍽️ 快来点菜：【${targetEvent.value.title}】（${targetEvent.value.mealDate} ${targetEvent.value.mealSlot}）\n点击进入私房菜单选想吃的菜：\n${url}`,
+    `🍽️ 快来点菜：【${targetEvent.value.title}】（${targetEvent.value.mealDate} ${targetEvent.value.mealSlot}）\n点击进入选菜并填写忌口：\n${url}`,
   )
   if (ok) {
     uni.showToast({ title: '点菜链接已复制，可继续发群里', icon: 'success' })
   }
 }
 
-function goRecipeDetail(recipeId: string) {
-  uni.navigateTo({ url: `/pages-recipe/detail/index?id=${recipeId}` })
+function openDishPreview(recipe: Recipe) {
+  previewRecipe.value = recipe
 }
 
-function goHomeCookbook() {
-  uni.switchTab({ url: '/pages/recipes/index' })
+function backToOwnerWorkspace() {
+  uni.switchTab({ url: '/pages/events/index' })
+}
+
+async function submitOwnerLogin() {
+  if (!ownerCodeInput.value.trim()) return
+  const res = await authStore.claimOwnerDevice(ownerCodeInput.value)
+  if (res.ok) {
+    ownerCodeInput.value = ''
+    showOwnerLoginModal.value = false
+    showTrayDrawer.value = false
+    await kitchenStore.refreshEventsAndTaboos()
+    uni.showToast({ title: '已登录为主理人', icon: 'success' })
+    setTimeout(() => {
+      uni.switchTab({ url: '/pages/events/index' })
+    }, 300)
+  } else {
+    uni.showToast({ title: res.message || '口令错误', icon: 'none' })
+  }
 }
 </script>
 
 <template>
   <!-- 加载态 -->
   <view v-if="loading" class="p-8 text-center text-xs text-muted">
-    正在打开私房菜单邀约...
+    正在加载聚餐菜单...
   </view>
 
-  <!-- 口令失效或饭局不存在兜底态（兼顾微信提审免登录可逛示例菜） -->
+  <!-- 口令失效或未收到有效邀约兜底态 -->
   <view v-else-if="inviteError || !targetEvent" class="p-5 flex flex-col gap-3">
     <view class="bg-white rounded-2xl p-6 text-center shadow-sm border border-gray-100">
-      <view class="text-base font-bold text-ink mb-2">邀约链接暂不可用</view>
-      <view class="text-xs text-muted mb-4 leading-relaxed">
-        {{ inviteError || '未找到对应饭局，请让主理人重新分享最新卡片' }}
+      <view class="text-base font-bold text-ink mb-2">聚餐点菜邀约暂不可用</view>
+      <view class="text-xs text-muted leading-relaxed">
+        {{ inviteError || '当前暂无开放中的点菜饭局，请通过主理人在微信群分享的最新卡片进入。' }}
       </view>
       <view
-        class="bg-brand text-white text-center py-2.5 rounded-xl text-xs font-bold"
-        @click="goHomeCookbook"
+        v-if="authStore.isOwner"
+        class="mt-4 bg-brand text-white text-center py-2.5 rounded-xl text-xs font-bold"
+        @click="backToOwnerWorkspace"
       >
-        先逛逛公开精选菜谱
+        返回主理人厨房
       </view>
     </view>
   </view>
 
-  <!-- 正常受邀点菜主视图 -->
+  <!-- 纯粹的受邀群点菜页（无底部导航栏、不暴露冰箱库存与厨房管理） -->
   <view v-else class="invite-layout">
-    <!-- 顶部紧凑饭局横幅 + 点菜人署名 + 忌口登记 -->
+    <!-- 顶部紧凑饭局横幅 + 点菜署名 + 填写忌口 -->
     <view class="top-banner bg-white px-3 py-2 shrink-0 flex flex-col gap-1.5">
       <view class="flex items-center justify-between gap-2">
         <view class="flex items-center gap-1.5 min-w-0">
+          <text
+            v-if="authStore.isOwner"
+            class="text-xs bg-gray-100 text-ink px-2 py-0.5 rounded font-semibold shrink-0"
+            @click="backToOwnerWorkspace"
+          >
+            ← 返回管理
+          </text>
           <text class="text-xs bg-brandLight text-brand px-1.5 py-0.2 rounded font-bold shrink-0">
-            {{ targetEvent.eventType === 'gathering' ? '聚餐邀约' : '备餐点菜' }}
+            聚餐点菜
           </text>
           <text class="text-sm font-bold text-ink truncate">{{ targetEvent.title }}</text>
         </view>
@@ -382,7 +413,7 @@ function goHomeCookbook() {
               : 'bg-amber-100 text-amber-700'
           "
         >
-          {{ isEventOpen ? '正在点菜' : '已截单' }}
+          {{ isEventOpen ? '开放点菜' : '已截单' }}
         </text>
       </view>
 
@@ -403,22 +434,22 @@ function goHomeCookbook() {
             />
           </view>
           <text
-            class="px-2 py-0.5 rounded-lg font-medium"
-            :class="showTabooBar ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-ink'"
+            class="px-2 py-0.5 rounded-lg font-semibold"
+            :class="showTabooBar ? 'bg-amber-100 text-amber-800' : 'bg-brandLight text-brand'"
             @click="showTabooBar = !showTabooBar"
           >
-            {{ showTabooBar ? '收起忌口' : '+ 报忌口' }}
+            {{ showTabooBar ? '收起忌口' : '+ 填忌口' }}
           </text>
         </view>
       </view>
 
-      <!-- 可展开的一键报忌口面板 -->
+      <!-- 可展开的忌口登记面板 -->
       <view
         v-if="showTabooBar"
         class="p-2 bg-amber-50 border border-amber-200 rounded-xl flex flex-col gap-1.5"
       >
         <view class="flex items-center gap-1 flex-wrap">
-          <text class="text-xs text-amber-800 font-semibold">点选忌口：</text>
+          <text class="text-xs text-amber-800 font-semibold">快捷选忌口：</text>
           <text
             v-for="chip in QUICK_TABOO_CHIPS"
             :key="chip"
@@ -431,7 +462,7 @@ function goHomeCookbook() {
         <view class="flex items-center gap-1.5">
           <input
             v-model="customTabooText"
-            placeholder="或其他忌口（如：花生过敏、少油）"
+            placeholder="或其他忌口（如：花生过敏、不吃折耳根）"
             class="flex-1 min-w-0 bg-white rounded-lg px-2 py-1 text-xs border border-amber-200"
             @confirm="submitMyTaboo(customTabooText)"
           />
@@ -439,23 +470,23 @@ function goHomeCookbook() {
             class="bg-brand text-white px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0"
             @click="submitMyTaboo(customTabooText)"
           >
-            登记
+            提交忌口
           </text>
         </view>
         <view v-if="authStore.friendTaboos.length > 0" class="text-xs text-amber-800">
-          已登记：{{ authStore.friendTaboos.join('；') }}
+          本局忌口备忘：{{ authStore.friendTaboos.join('；') }}
         </view>
       </view>
 
       <!-- 搜索栏 -->
       <input
         v-model="keyword"
-        placeholder="搜菜名、想吃的食材（如牛腩、鱼、豆腐）"
+        placeholder="搜菜名、想吃的食材（点菜名可看具体用料）"
         class="bg-gray-50 rounded-lg px-2.5 py-1 text-xs border border-gray-200"
       />
     </view>
 
-    <!-- 主体双栏点菜墙：左侧食材分类 + 右侧私房拿手菜列表 -->
+    <!-- 主体双栏点菜墙：左侧食材分类 + 右侧菜单列表 -->
     <view class="flex-1 flex min-h-0 overflow-hidden">
       <scroll-view scroll-y class="sidebar-col shrink-0">
         <view
@@ -475,7 +506,7 @@ function goHomeCookbook() {
             v-if="filteredMenu.length === 0"
             class="bg-white rounded-xl p-6 text-center text-xs text-muted"
           >
-            该分类下暂无菜谱
+            该分类下暂无菜品
           </view>
 
           <view
@@ -490,10 +521,10 @@ function goHomeCookbook() {
                 :src="entry.recipe.coverImage"
                 mode="aspectFill"
                 class="w-12 h-12 rounded-lg shrink-0"
-                @click="goRecipeDetail(entry.recipe.id)"
+                @click="openDishPreview(entry.recipe)"
               />
 
-              <view class="flex-1 min-w-0" @click="goRecipeDetail(entry.recipe.id)">
+              <view class="flex-1 min-w-0" @click="openDishPreview(entry.recipe)">
                 <view class="flex items-center gap-1.5 min-w-0">
                   <text class="text-sm font-bold text-ink truncate">
                     {{ entry.recipe.title }}
@@ -534,7 +565,7 @@ function goHomeCookbook() {
               </text>
             </view>
 
-            <!-- 若本菜已被点选，展示点单人列表与顺手写口味备注入口 -->
+            <!-- 已点菜品：展示点单人署名与填写口味备注入口 -->
             <view
               v-if="entry.ordered"
               class="mt-1.5 pt-1.5 border-t border-gray-100 flex items-center justify-between gap-2 text-xs"
@@ -542,9 +573,6 @@ function goHomeCookbook() {
               <view class="text-ink truncate">
                 <text class="text-brand font-semibold">{{ entry.ordered.orderedBy }}</text>
                 <text class="text-muted"> 想吃</text>
-                <text v-if="entry.ordered.portions && entry.ordered.portions > 1" class="text-brand font-bold ml-1">
-                  ×{{ entry.ordered.portions }}份
-                </text>
                 <text v-if="entry.ordered.note" class="text-muted">
                   （{{ entry.ordered.note }}）
                 </text>
@@ -558,7 +586,7 @@ function goHomeCookbook() {
               </text>
             </view>
 
-            <!-- 单菜口味备注与份数展开框 -->
+            <!-- 单菜口味备注输入框 -->
             <view
               v-if="entry.ordered && editingNoteRecipeId === entry.recipe.id && isEventOpen"
               class="mt-2 pt-2 border-t border-gray-100 flex flex-col gap-1.5"
@@ -577,30 +605,15 @@ function goHomeCookbook() {
               <view class="flex items-center gap-1.5">
                 <input
                   v-model="noteDraft"
-                  placeholder="备注口味（如：微辣、多汤）"
-                  class="flex-1 min-w-0 bg-gray-50 rounded-lg px-2 py-1 text-xs border border-gray-200"
+                  placeholder="填写口味备注（如：少辣、多留点汤汁）"
+                  class="flex-1 min-w-0 bg-gray-50 rounded-lg px-2.5 py-1 text-xs border border-gray-200"
                   @confirm="saveDishNote(entry.recipe.id)"
                 />
-                <view class="inline-flex items-center bg-gray-100 rounded-lg shrink-0">
-                  <text
-                    class="px-2 py-1 text-xs font-bold"
-                    @click="portionsDraft = Math.max(1, portionsDraft - 1)"
-                  >
-                    −
-                  </text>
-                  <text class="px-1 text-xs font-bold">{{ portionsDraft }}份</text>
-                  <text
-                    class="px-2 py-1 text-xs font-bold"
-                    @click="portionsDraft = Math.min(10, portionsDraft + 1)"
-                  >
-                    +
-                  </text>
-                </view>
                 <text
-                  class="bg-brand text-white px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0"
+                  class="bg-brand text-white px-3 py-1 rounded-lg text-xs font-semibold shrink-0"
                   @click="saveDishNote(entry.recipe.id)"
                 >
-                  保存
+                  保存备注
                 </text>
               </view>
             </view>
@@ -609,14 +622,14 @@ function goHomeCookbook() {
       </scroll-view>
     </view>
 
-    <!-- 底部已点桌单汇总栏 -->
+    <!-- 底部桌单汇总悬浮栏（无任何后台入口按钮） -->
     <view class="bottom-tray fixed bottom-0 left-0 right-0 bg-white px-3 py-2 border-t border-gray-200 flex items-center gap-2 z-20">
       <view
         class="flex-1 bg-brandLight text-brand px-3 py-2 rounded-xl flex items-center justify-between text-xs font-bold"
         @click="showTrayDrawer = !showTrayDrawer"
       >
         <text>🍽️ 本局已点 {{ orderedDetailList.length }} 道菜</text>
-        <text>{{ showTrayDrawer ? '收起 ▼' : '查看桌单 ▲' }}</text>
+        <text>{{ showTrayDrawer ? '收起桌单 ▼' : '查看桌单 / 写备注 ▲' }}</text>
       </view>
 
       <!-- #ifdef MP-WEIXIN -->
@@ -632,13 +645,73 @@ function goHomeCookbook() {
         复制链接
       </text>
       <!-- #endif -->
+    </view>
 
-      <text
-        class="bg-gray-100 text-ink px-2.5 py-2 rounded-xl text-xs font-semibold shrink-0"
-        @click="goHomeCookbook"
+    <!-- 页内菜品用料预览弹窗（群友点菜名仅看这道菜的配料与成品图，不跳出点菜页） -->
+    <view
+      v-if="previewRecipe"
+      class="modal-mask fixed inset-0 flex flex-col justify-end"
+      @click="previewRecipe = null"
+    >
+      <view
+        class="preview-sheet bg-bg rounded-t-2xl flex flex-col overflow-hidden"
+        @click.stop
       >
-        菜本
-      </text>
+        <view class="bg-white px-3.5 py-2.5 border-b border-gray-100 flex items-center justify-between">
+          <view class="flex items-center gap-1.5 min-w-0">
+            <text class="text-sm font-bold text-ink truncate">{{ previewRecipe.title }}</text>
+            <text
+              v-if="previewRecipe.isSignature"
+              class="text-xs bg-brandLight text-brand px-1.5 py-0.2 rounded shrink-0"
+            >
+              招牌
+            </text>
+          </view>
+          <text class="text-xs text-muted px-1" @click="previewRecipe = null">关闭 ✕</text>
+        </view>
+
+        <scroll-view scroll-y class="flex-1 min-h-0">
+          <view class="p-3.5 flex flex-col gap-2.5">
+            <image
+              v-if="previewRecipe.coverImage"
+              :src="previewRecipe.coverImage"
+              mode="aspectFill"
+              class="w-full h-36 rounded-xl"
+            />
+            <view
+              v-if="previewRecipe.note"
+              class="bg-brandLight text-brand px-3 py-2 rounded-xl text-xs leading-snug"
+            >
+              风味特色：{{ previewRecipe.note }}
+            </view>
+            <view class="bg-white rounded-xl p-3 border border-gray-100 flex flex-col gap-2">
+              <text class="text-xs font-bold text-muted">主要食材配料</text>
+              <view
+                v-for="(batch, bIdx) in previewRecipe.ingredientBowls"
+                :key="batch.id"
+                class="flex items-start gap-2 text-xs"
+              >
+                <text class="bg-gray-100 text-ink px-2 py-0.5 rounded font-semibold shrink-0">
+                  {{ batch.name || `配料 ${bIdx + 1}` }}
+                </text>
+                <text class="text-muted leading-relaxed">
+                  {{ batch.items.join('、') }}
+                </text>
+              </view>
+            </view>
+          </view>
+        </scroll-view>
+
+        <view v-if="isEventOpen" class="bg-white p-3 border-t border-gray-100">
+          <view
+            class="py-2.5 rounded-xl text-center text-xs font-bold"
+            :class="getOrderButtonState(orderedMap.get(previewRecipe.id)).styleClass"
+            @click="handleTapOrder(previewRecipe.id); previewRecipe = null"
+          >
+            {{ getOrderButtonState(orderedMap.get(previewRecipe.id)).label }}
+          </view>
+        </view>
+      </view>
     </view>
 
     <!-- 已点桌单抽屉 -->
@@ -656,7 +729,7 @@ function goHomeCookbook() {
             {{ targetEvent.title }} · 已点桌单（{{ orderedDetailList.length }}道）
           </text>
           <text class="text-xs text-brand font-bold" @click="showTrayDrawer = false">
-            继续挑菜 ✕
+            继续选菜 ✕
           </text>
         </view>
         <scroll-view scroll-y class="flex-1 min-h-0">
@@ -670,33 +743,46 @@ function goHomeCookbook() {
             <view
               v-for="(item, idx) in orderedDetailList"
               :key="item.recipeId"
-              class="bg-white rounded-xl p-3 shadow-sm border border-gray-100 flex items-center justify-between gap-2"
+              class="bg-white rounded-xl p-3 shadow-sm border border-gray-100"
             >
-              <view class="min-w-0 flex-1" @click="goRecipeDetail(item.recipeId)">
-                <view class="text-sm font-bold text-ink truncate">
+              <view class="flex items-center justify-between gap-2">
+                <text class="text-sm font-bold text-ink truncate">
                   {{ idx + 1 }}. {{ item.recipe?.title || item.recipeId }}
-                  <text v-if="item.portions > 1" class="text-brand text-xs ml-1">
-                    ×{{ item.portions }}份
-                  </text>
-                </view>
-                <view class="text-xs text-muted mt-0.5">
-                  想吃：{{ item.orderedBy }}{{ item.note ? `（${item.note}）` : '' }}
-                </view>
-                <view
-                  v-for="c in item.conflicts"
-                  :key="c.ruleText"
-                  class="text-xs text-amber-700 mt-0.5"
+                </text>
+                <text
+                  v-if="isEventOpen"
+                  class="text-xs text-brand font-semibold shrink-0"
+                  @click="showTrayDrawer = false; toggleNoteEditor(item.recipeId, item)"
                 >
-                  ⚠️ {{ c.person }}({{ c.reason }})：含 {{ c.matchedItems.join('、') }}
-                </view>
+                  备注 ✎
+                </text>
               </view>
+              <view class="text-xs text-muted mt-0.5">
+                想吃：{{ item.orderedBy }}{{ item.note ? `（${item.note}）` : '' }}
+              </view>
+              <view
+                v-for="c in item.conflicts"
+                :key="c.ruleText"
+                class="text-xs text-amber-700 mt-0.5"
+              >
+                ⚠️ {{ c.person }}({{ c.reason }})：含 {{ c.matchedItems.join('、') }}
+              </view>
+            </view>
+
+            <!-- 底部极低调的主理人本人切换入口（仅供主理人自己手机点了群链接后切回后台用） -->
+            <view
+              v-if="!authStore.isOwner"
+              class="pt-4 text-center text-xs text-muted opacity-60"
+              @click="showOwnerLoginModal = true"
+            >
+              厨房主理人登录
             </view>
           </view>
         </scroll-view>
       </view>
     </view>
 
-    <!-- 首次点菜未填署名时的轻量昵称弹窗 -->
+    <!-- 首次点菜填写昵称弹窗 -->
     <view
       v-if="showNameModal"
       class="modal-mask fixed inset-0 flex items-center justify-center px-6"
@@ -705,7 +791,7 @@ function goHomeCookbook() {
       <view class="bg-white rounded-2xl p-4 w-full max-w-xs shadow-lg" @click.stop>
         <view class="text-sm font-bold text-ink mb-1">怎么称呼你？</view>
         <view class="text-xs text-muted mb-3">
-          填个昵称，主理人就能看到是谁想吃这道菜啦（仅需填一次）
+          填个昵称，主理人就能看到是谁点的菜和忌口啦（仅需填一次）
         </view>
         <input
           v-model="nickname"
@@ -727,6 +813,39 @@ function goHomeCookbook() {
             @click="confirmNameAndOrder"
           >
             确定并点菜
+          </text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 主理人登录弹窗 -->
+    <view
+      v-if="showOwnerLoginModal"
+      class="modal-mask fixed inset-0 flex items-center justify-center px-6"
+      @click="showOwnerLoginModal = false"
+    >
+      <view class="bg-white rounded-2xl p-4 w-full max-w-xs shadow-lg" @click.stop>
+        <view class="text-sm font-bold text-ink mb-1">厨房主理人登录</view>
+        <view class="text-xs text-muted mb-3">请输入你的专属主理人登录口令：</view>
+        <input
+          v-model="ownerCodeInput"
+          password
+          placeholder="输入主理人登录口令"
+          class="bg-gray-50 rounded-xl px-3 py-2 text-sm border border-gray-200 mb-3"
+          @confirm="submitOwnerLogin"
+        />
+        <view class="flex gap-2">
+          <text
+            class="flex-1 bg-gray-100 text-muted text-center py-2 rounded-xl text-xs font-semibold"
+            @click="showOwnerLoginModal = false"
+          >
+            取消
+          </text>
+          <text
+            class="flex-1 bg-brand text-white text-center py-2 rounded-xl text-xs font-bold"
+            @click="submitOwnerLogin"
+          >
+            登录
           </text>
         </view>
       </view>
@@ -792,5 +911,9 @@ function goHomeCookbook() {
 
 .tray-sheet {
   height: 62vh;
+}
+
+.preview-sheet {
+  max-height: 74vh;
 }
 </style>

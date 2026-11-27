@@ -118,6 +118,7 @@ export interface KitchenRepository {
   rotateInviteToken(): Promise<string>
   getOwnerClaimCode(): string
   claimOwnerByCode(code: string): Promise<{ ok: boolean; message?: string }>
+  updateOwnerPasscode(newPasscode: string): Promise<{ ok: boolean; message?: string }>
   getDinerNickname(): string
   saveDinerNickname(name: string): void
   listFriendTaboos(): Promise<string[]>
@@ -321,19 +322,30 @@ class HybridKitchenRepository implements KitchenRepository {
   }
 
   getOwnerClaimCode(): string {
-    return readLocal<string>(STORAGE_KEYS.OWNER_CLAIM_CODE, '')
+    const saved = readLocal<string>(STORAGE_KEYS.OWNER_CLAIM_CODE, '')
+    if (saved) return saved
+    const localDefault = 'own-kitchen'
+    writeLocal(STORAGE_KEYS.OWNER_CLAIM_CODE, localDefault)
+    return localDefault
   }
 
   async claimOwnerByCode(code: string): Promise<{ ok: boolean; message?: string }> {
+    const trimmed = code.trim()
     const res = await this.callKitchenSync({
       action: 'claimOwner',
-      claimCode: code.trim(),
+      claimCode: trimmed,
     })
     if (!res) {
-      return { ok: false, message: '尚未连接云端网关，请检查 VITE_CLOUDBASE_HTTP_URL 配置' }
+      // 本地离线开发态下校验本地口令
+      const localCode = this.getOwnerClaimCode()
+      if (trimmed && trimmed === localCode) {
+        writeLocal(STORAGE_KEYS.ROLE, 'owner')
+        return { ok: true }
+      }
+      return { ok: false, message: '主理人登录口令不正确' }
     }
     if (!res.ok) {
-      return { ok: false, message: (res.message as string) || '认领口令错误' }
+      return { ok: false, message: (res.message as string) || '主理人登录口令不正确' }
     }
     writeLocal(STORAGE_KEYS.ROLE, 'owner')
     if (typeof res.inviteToken === 'string') writeLocal(STORAGE_KEYS.INVITE_TOKEN, res.inviteToken)
@@ -346,6 +358,22 @@ class HybridKitchenRepository implements KitchenRepository {
     if (Array.isArray(res.events) && res.events.length > 0) {
       writeLocal(STORAGE_KEYS.EVENTS, res.events)
     }
+    return { ok: true }
+  }
+
+  async updateOwnerPasscode(newPasscode: string): Promise<{ ok: boolean; message?: string }> {
+    const clean = newPasscode.trim()
+    if (clean.length < 4) {
+      return { ok: false, message: '登录口令至少需 4 位字符' }
+    }
+    const cloudRes = await this.callKitchenSync({
+      action: 'setOwnerPasscode',
+      newPasscode: clean,
+    })
+    if (cloudRes && !cloudRes.ok) {
+      return { ok: false, message: (cloudRes.message as string) || '修改失败' }
+    }
+    writeLocal(STORAGE_KEYS.OWNER_CLAIM_CODE, clean)
     return { ok: true }
   }
 

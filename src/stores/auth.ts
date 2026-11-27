@@ -41,6 +41,29 @@ export const useAuthStore = defineStore('auth', () => {
     return res
   }
 
+  async function updateOwnerPasscode(newCode: string): Promise<{ ok: boolean; message?: string }> {
+    const res = await repository.updateOwnerPasscode(newCode)
+    if (res.ok) {
+      ownerClaimCode.value = newCode.trim()
+    }
+    return res
+  }
+
+  /**
+   * 受邀群友仅允许停留在专属点菜页 (/pages-event/invite/index)，
+   * 若从微信最近使用列表进入主包 Tab 页则自动重定向回受邀点菜页，不暴露冰箱库存与厨房管理
+   */
+  function enforceFriendOrderingOnly(): boolean {
+    if (role.value !== 'friend') return false
+    if (typeof uni !== 'undefined' && typeof uni.reLaunch === 'function') {
+      const tokenParam = inviteToken.value
+        ? `?token=${encodeURIComponent(inviteToken.value)}`
+        : ''
+      uni.reLaunch({ url: `/pages-event/invite/index${tokenParam}` })
+    }
+    return true
+  }
+
   async function switchRole(nextRole: UserRole): Promise<void> {
     role.value = nextRole
     await repository.saveUserRole(nextRole)
@@ -75,6 +98,8 @@ export const useAuthStore = defineStore('auth', () => {
     roleLabel,
     initAuth,
     claimOwnerDevice,
+    updateOwnerPasscode,
+    enforceFriendOrderingOnly,
     switchRole,
     rotateInviteToken,
     addFriendTaboo,

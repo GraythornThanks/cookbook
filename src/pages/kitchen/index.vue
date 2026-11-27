@@ -43,9 +43,16 @@ const fridgeEditDraft = reactive({
 })
 
 onShow(async () => {
+  await authStore.initAuth()
+  if (authStore.enforceFriendOrderingOnly()) return
+  if (!authStore.isOwner) return
   await Promise.all([kitchenStore.ensureInitialized(), timerStore.initTimers()])
   kitchenStore.syncOrderTabBadge()
 })
+
+function goManageLogin() {
+  uni.switchTab({ url: '/pages/manage/index' })
+}
 
 const unboughtCount = computed(
   () => kitchenStore.activeShoppingItems.filter(i => !i.checked).length,
@@ -221,7 +228,23 @@ function goEventsTab() {
 </script>
 
 <template>
-  <view class="page-wrap px-3 py-2.5 flex flex-col gap-2.5">
+  <!-- 非主理人严格隐藏私人冰箱库存与买菜清单 -->
+  <view v-if="!authStore.isOwner" class="p-5">
+    <view class="bg-white rounded-2xl p-6 text-center shadow-sm border border-gray-100">
+      <view class="text-base font-bold text-ink mb-2">私人冰箱库存与采购清单</view>
+      <view class="text-xs text-muted mb-4 leading-relaxed">
+        仅限厨房主理人登录后查看与管理个人冰箱库存。
+      </view>
+      <view
+        class="bg-brand text-white text-center py-2.5 rounded-xl text-xs font-bold"
+        @click="goManageLogin"
+      >
+        前往主理人登录
+      </view>
+    </view>
+  </view>
+
+  <view v-else class="page-wrap px-3 py-2.5 flex flex-col gap-2.5">
     <GlobalTimerBar />
 
     <!-- 顶部分段切换：买菜清单 vs 虚拟冰箱 -->

@@ -142,8 +142,21 @@ async function handleAction(payload, headerUid) {
       role,
       inviteToken: role === 'guest' ? '' : state.inviteToken,
       ownerClaimCode: role === 'owner' ? state.ownerClaimCode : '',
-      friendTaboos: state.friendTaboos || [],
+      friendTaboos: role === 'guest' ? [] : state.friendTaboos || [],
     }
+  }
+
+  if (action === 'setOwnerPasscode') {
+    if (role !== 'owner') {
+      return { ok: false, message: '仅主理人可修改登录口令' }
+    }
+    const nextCode = String(payload.newPasscode || '').trim()
+    if (nextCode.length < 4) {
+      return { ok: false, message: '登录口令至少需 4 位字符' }
+    }
+    state.ownerClaimCode = nextCode.slice(0, 32)
+    await saveState(state)
+    return { ok: true, ownerClaimCode: state.ownerClaimCode }
   }
 
   if (action === 'claimOwner') {
@@ -192,7 +205,9 @@ async function handleAction(payload, headerUid) {
       role = 'friend'
     }
 
-    const allEvents = state.events || []
+    const allEvents = (state.events || []).filter(e =>
+      role === 'owner' ? true : e.status !== 'done',
+    )
     const targetEvent =
       allEvents.find(e => e.id === payload.eventId)
       || allEvents.find(e => e.status === 'open')
@@ -203,10 +218,9 @@ async function handleAction(payload, headerUid) {
       role,
       inviteToken: state.inviteToken,
       event: targetEvent,
-      events: allEvents,
+      events: targetEvent ? [targetEvent] : [],
       recipes: state.recipes || [],
       tags: state.tags || [],
-      pantryStaples: state.pantryStaples || null,
       hideDemoRecipes: Boolean(state.hideDemoRecipes),
       friendTaboos: state.friendTaboos || [],
     }
@@ -293,13 +307,17 @@ async function handleAction(payload, headerUid) {
       role,
       inviteToken: role === 'guest' ? '' : state.inviteToken,
       ownerClaimCode: role === 'owner' ? state.ownerClaimCode : '',
-      friendTaboos: state.friendTaboos || [],
-      pantryStaples: state.pantryStaples || null,
-      hideDemoRecipes: Boolean(state.hideDemoRecipes),
+      friendTaboos: role === 'guest' ? [] : state.friendTaboos || [],
+      pantryStaples: role === 'owner' ? state.pantryStaples || null : null,
+      hideDemoRecipes: role === 'guest' ? false : Boolean(state.hideDemoRecipes),
       tags: state.tags || [],
       recipes: role === 'guest' ? allRecipes.filter(r => r.isPublicDemo) : allRecipes,
-      events: role === 'guest' ? [] : state.events || [],
-      activeEventId: state.activeEventId || '',
+      events: role === 'owner'
+        ? state.events || []
+        : role === 'friend'
+          ? (state.events || []).filter(e => e.status !== 'done')
+          : [],
+      activeEventId: role === 'guest' ? '' : state.activeEventId || '',
     }
   }
 

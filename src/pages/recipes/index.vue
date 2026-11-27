@@ -13,12 +13,16 @@ const kitchenStore = useKitchenStore()
 const timerStore = useTimerStore()
 
 onShow(async () => {
+  await authStore.initAuth()
+  if (authStore.enforceFriendOrderingOnly()) return
   await Promise.all([
     recipeStore.ensureLoaded(),
     kitchenStore.ensureInitialized(),
     timerStore.initTimers(),
   ])
-  kitchenStore.syncOrderTabBadge()
+  if (authStore.isOwner) {
+    kitchenStore.syncOrderTabBadge()
+  }
 })
 
 const activeFilterLabels = computed(() => [
@@ -112,6 +116,7 @@ function rollRandomToday() {
         抽菜
       </text>
       <text
+        v-if="authStore.isOwner"
         class="bg-gray-100 text-ink px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap"
         @click="goFridgeMatch"
       >
@@ -261,9 +266,9 @@ function rollRandomToday() {
                 </view>
               </view>
 
-              <!-- 右侧快捷加号：一键加入/移出当前进行中的点菜饭局 -->
+              <!-- 右侧快捷加号：仅主理人可见（群友统一在独立邀约页点菜） -->
               <view
-                v-if="authStore.canOrder"
+                v-if="authStore.isOwner"
                 class="quick-add-zone"
                 @click.stop="handleQuickOrder(item.id)"
               >

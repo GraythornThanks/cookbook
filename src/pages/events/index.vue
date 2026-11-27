@@ -79,6 +79,9 @@ onLoad(async (query) => {
 })
 
 onShow(async () => {
+  await authStore.initAuth()
+  if (authStore.enforceFriendOrderingOnly()) return
+  if (!authStore.isOwner) return
   await Promise.all([
     kitchenStore.ensureInitialized(),
     recipeStore.ensureLoaded(),
@@ -86,7 +89,7 @@ onShow(async () => {
   ])
   kitchenStore.syncOrderTabBadge()
   if (!drawerOrderer.value) {
-    drawerOrderer.value = kitchenStore.dinerNickname || (authStore.isOwner ? '主理人' : '好友')
+    drawerOrderer.value = kitchenStore.dinerNickname || '主理人'
   }
 })
 
@@ -430,10 +433,29 @@ function goBrowseToOrder() {
 function goRecipeDetail(recipeId: string) {
   uni.navigateTo({ url: `/pages-recipe/detail/index?id=${recipeId}` })
 }
+function goManageLogin() {
+  uni.switchTab({ url: '/pages/manage/index' })
+}
 </script>
 
 <template>
-  <view class="page-wrap px-3 py-2.5 flex flex-col gap-2.5">
+  <!-- 非主理人视角下不展示饭局管理后台 -->
+  <view v-if="!authStore.isOwner" class="p-5">
+    <view class="bg-white rounded-2xl p-6 text-center shadow-sm border border-gray-100">
+      <view class="text-base font-bold text-ink mb-2">聚餐发起与饭局管理</view>
+      <view class="text-xs text-muted mb-4 leading-relaxed">
+        本模块仅供厨房主理人发起聚餐与分享群邀约使用；若你是受邀好友，请直接点击微信群内的聚餐点菜卡片进入。
+      </view>
+      <view
+        class="bg-brand text-white text-center py-2.5 rounded-xl text-xs font-bold"
+        @click="goManageLogin"
+      >
+        前往主理人登录
+      </view>
+    </view>
+  </view>
+
+  <view v-else class="page-wrap px-3 py-2.5 flex flex-col gap-2.5">
     <GlobalTimerBar />
 
     <!-- 顶部紧凑多饭局切换栏：进行中 / 历史归档 + 新建饭局 -->

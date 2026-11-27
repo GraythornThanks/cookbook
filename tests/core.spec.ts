@@ -382,5 +382,27 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     expect(parsed.ok).toBe(true)
     expect(parsed.recipes[0].title).toBe('外婆红烧肉')
     expect(parsed.tags).toContain('🦆 鸭肉')
+
+    // 4. 权限边界校验：受邀群友访问主包 Tab 时自动重定向回专属点菜页，不暴露冰箱库存与厨房管理
+    let redirectedUrl = ''
+    ;(globalThis as unknown as { uni: Record<string, unknown> }).uni = {
+      getStorageSync: (k: string) => mem.get(k) || '',
+      setStorageSync: (k: string, v: string) => mem.set(k, v),
+      reLaunch: (opts: { url: string }) => {
+        redirectedUrl = opts.url
+      },
+    }
+    await auth.switchRole('friend')
+    expect(auth.enforceFriendOrderingOnly()).toBe(true)
+    expect(redirectedUrl).toContain('/pages-event/invite/index')
+
+    // 主理人自定义登录口令后可重新认证恢复 owner 权限
+    await auth.switchRole('owner')
+    const passRes = await auth.updateOwnerPasscode('chef2026')
+    expect(passRes.ok).toBe(true)
+    await auth.switchRole('friend')
+    const claimRes = await auth.claimOwnerDevice('chef2026')
+    expect(claimRes.ok).toBe(true)
+    expect(auth.isOwner).toBe(true)
   })
 })

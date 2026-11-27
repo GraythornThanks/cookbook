@@ -14,18 +14,18 @@ import { useAuthStore } from '@/stores/auth'
 import { useKitchenStore } from '@/stores/kitchen'
 import { useRecipeStore } from '@/stores/recipe'
 import { useTimerStore } from '@/stores/timer'
-import type { UserRole } from '@/types/domain'
 
 const authStore = useAuthStore()
 const recipeStore = useRecipeStore()
 const kitchenStore = useKitchenStore()
 const timerStore = useTimerStore()
 
-const isDevEnv = import.meta.env.DEV
 const isCloudOnline = repository.isCloudConnected
 
-const showDevRoleSwitch = ref(false)
-const claimCodeInput = ref('')
+const loginCodeInput = ref('')
+const showPasscodeEdit = ref(false)
+const newPasscodeInput = ref('')
+
 const stapleInput = ref('')
 const tabooInput = ref('')
 
@@ -33,17 +33,13 @@ const showImportPanel = ref(false)
 const importJsonText = ref('')
 const onlyExportPrivate = ref(false)
 
-const roles: { value: UserRole; label: string }[] = [
-  { value: 'owner', label: '厨房主理人' },
-  { value: 'friend', label: '受邀好友' },
-  { value: 'guest', label: '访客/提审态' },
-]
-
 onShow(async () => {
+  await authStore.initAuth()
+  if (authStore.enforceFriendOrderingOnly()) return
+  if (!authStore.isOwner) return
   await Promise.all([
     recipeStore.ensureLoaded(),
     kitchenStore.ensureInitialized(),
-    authStore.initAuth(),
     timerStore.initTimers(),
   ])
 })
@@ -67,29 +63,52 @@ const exportTargetList = computed(() => {
   return recipeStore.recipes
 })
 
-async function copyClaimCode() {
-  if (!authStore.ownerClaimCode) return
-  const ok = await deviceAdapter.copyText(authStore.ownerClaimCode)
-  if (ok) {
-    uni.showToast({ title: '主理人认领码已复制', icon: 'success' })
+async function handleOwnerLogin() {
+  if (!loginCodeInput.value.trim()) {
+    uni.showToast({ title: '请输入主理人登录口令', icon: 'none' })
+    return
+  }
+  const res = await authStore.claimOwnerDevice(loginCodeInput.value)
+  if (res.ok) {
+    loginCodeInput.value = ''
+    await Promise.all([
+      recipeStore.ensureLoaded(),
+      kitchenStore.ensureInitialized(),
+      kitchenStore.refreshEventsAndTaboos(),
+    ])
+    uni.showToast({ title: '欢迎回来，主理人！', icon: 'success' })
+  } else {
+    uni.showToast({ title: res.message || '登录口令不正确', icon: 'none' })
   }
 }
 
-async function handleClaimOwner() {
-  if (!claimCodeInput.value.trim()) return
-  const res = await authStore.claimOwnerDevice(claimCodeInput.value)
-  if (res.ok) {
-    claimCodeInput.value = ''
-    await kitchenStore.refreshEventsAndTaboos()
-    uni.showToast({ title: '本设备已绑定为主理人！', icon: 'success' })
-  } else {
-    uni.showToast({ title: res.message || '绑定失败', icon: 'none' })
+async function copyPasscode() {
+  if (!authStore.ownerClaimCode) return
+  const ok = await deviceAdapter.copyText(authStore.ownerClaimCode)
+  if (ok) {
+    uni.showToast({ title: '主理人登录口令已复制', icon: 'success' })
   }
+}
+
+async function handleSaveNewPasscode() {
+  const res = await authStore.updateOwnerPasscode(newPasscodeInput.value)
+  if (res.ok) {
+    newPasscodeInput.value = ''
+    showPasscodeEdit.value = false
+    uni.showToast({ title: '登录口令已更新', icon: 'success' })
+  } else {
+    uni.showToast({ title: res.message || '修改失败', icon: 'none' })
+  }
+}
+
+async function handleLogoutToGuest() {
+  await authStore.switchRole('guest')
+  uni.showToast({ title: '已退出主理人状态', icon: 'none' })
 }
 
 async function handleSyncFromCloud() {
   await kitchenStore.refreshEventsAndTaboos()
-  uni.showToast({ title: '已从云端拉取最新数据', icon: 'success' })
+  uni.showToast({ title: '已从云端同步最新数据', icon: 'success' })
 }
 
 function goTagManage() {
@@ -100,7 +119,7 @@ async function handleToggleHideDemos() {
   const next = !recipeStore.hideDemoRecipes
   await recipeStore.setHideDemoRecipes(next)
   uni.showToast({
-    title: next ? '已隐藏内置示例菜（访客提审态仍可见）' : '已恢复显示内置示例菜',
+    title: next ? '已隐藏内置示例菜（访客态仍保留展示）' : '已恢复显示内置示例菜',
     icon: 'none',
   })
 }
@@ -125,7 +144,7 @@ async function handleRemoveStaple(name: string) {
 function confirmResetStaples() {
   uni.showModal({
     title: '恢复默认常备底料',
-    content: '确定将常备底料库恢复为初始默认的 14 项家常油盐葱姜蒜吗？',
+    content: '确定将常备底料库恢复为初始默认的家常油盐葱姜蒜吗？',
     success: async (res) => {
       if (res.confirm) {
         await kitchenStore.resetDefaultPantryStaples()
@@ -226,14 +245,38 @@ function confirmReplaceImport() {
 </script>
 
 <template>
-  <view class="page-wrap px-3 py-2.5 flex flex-col gap-2.5">
+  <!-- 未登录设备：仅展示干净的「厨房主理人登录」入口，绝不泄露任何厨房配置或私人数据 -->
+  <view v-if="!authStore.isOwner" class="p-5">
+    <view class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 flex flex-col gap-3">
+      <view class="text-base font-bold text-ink">厨房主理人登录</view>
+      <view class="text-xs text-muted leading-relaxed">
+        输入你的专属主理人登录口令，即可在本设备管理私房菜谱、发起微信群聚餐点菜并同步冰箱与采购清单。
+      </view>
+      <input
+        v-model="loginCodeInput"
+        password
+        placeholder="请输入主理人登录口令"
+        class="bg-gray-50 rounded-xl px-3 py-2 text-sm border border-gray-200"
+        @confirm="handleOwnerLogin"
+      />
+      <view
+        class="bg-brand text-white text-center py-2.5 rounded-xl text-xs font-bold shadow-sm"
+        @click="handleOwnerLogin"
+      >
+        登录我的私房厨房
+      </view>
+    </view>
+  </view>
+
+  <!-- 已登录主理人本人专属后台 -->
+  <view v-else class="page-wrap px-3 py-2.5 flex flex-col gap-2.5">
     <GlobalTimerBar />
 
-    <!-- 卡片 1：身份与多端云同步状态 -->
+    <!-- 卡片 1：主理人身份、登录口令与云同步 -->
     <view class="bg-white rounded-xl p-3.5 shadow-sm border border-gray-100 flex flex-col gap-2">
       <view class="flex items-center justify-between gap-2">
         <view class="flex items-center gap-2 min-w-0">
-          <text class="text-sm font-bold text-ink">{{ authStore.roleLabel }}</text>
+          <text class="text-sm font-bold text-ink">厨房主理人（已登录）</text>
           <text
             class="text-xs px-2 py-0.2 rounded-full font-semibold shrink-0"
             :class="
@@ -255,72 +298,48 @@ function confirmReplaceImport() {
             ↻ 同步
           </text>
           <text
-            v-if="isDevEnv || authStore.isOwner"
-            class="text-xs text-muted px-1.5 py-0.5 rounded bg-gray-50"
-            @click="showDevRoleSwitch = !showDevRoleSwitch"
+            class="text-xs text-muted px-2 py-0.5 rounded-lg bg-gray-50"
+            @click="handleLogoutToGuest"
           >
-            {{ showDevRoleSwitch ? '收起联调' : '视角预览' }}
+            退出
           </text>
         </view>
       </view>
 
-      <!-- CloudBase 多端主理人认领 -->
-      <view v-if="isCloudOnline" class="pt-2 border-t border-gray-100 text-xs">
-        <view
-          v-if="authStore.isOwner && authStore.ownerClaimCode"
-          class="flex items-center justify-between gap-2"
+      <view class="pt-2 border-t border-gray-100 text-xs flex items-center justify-between gap-2">
+        <text class="text-muted truncate">
+          登录口令：<text class="font-bold text-brand">{{ authStore.ownerClaimCode }}</text>
+        </text>
+        <view class="flex items-center gap-2 shrink-0">
+          <text class="text-brand font-semibold" @click="copyPasscode">复制</text>
+          <text
+            class="text-ink font-medium"
+            @click="showPasscodeEdit = !showPasscodeEdit"
+          >
+            {{ showPasscodeEdit ? '收起' : '修改口令' }}
+          </text>
+        </view>
+      </view>
+
+      <view v-if="showPasscodeEdit" class="flex items-center gap-1.5 pt-1">
+        <input
+          v-model="newPasscodeInput"
+          placeholder="设置好记的新登录口令（至少 4 位）"
+          class="flex-1 min-w-0 bg-gray-50 rounded-lg px-2.5 py-1 text-xs border border-gray-200"
+          @confirm="handleSaveNewPasscode"
+        />
+        <text
+          class="bg-brand text-white px-3 py-1 rounded-lg text-xs font-semibold shrink-0"
+          @click="handleSaveNewPasscode"
         >
-          <text class="text-muted truncate">
-            多端主理人认领码：<text class="font-bold text-brand">{{ authStore.ownerClaimCode }}</text>
-          </text>
-          <text
-            class="text-brand font-semibold shrink-0"
-            @click="copyClaimCode"
-          >
-            复制认领码
-          </text>
-        </view>
-        <view v-else-if="!authStore.isOwner" class="flex items-center gap-1.5">
-          <input
-            v-model="claimCodeInput"
-            placeholder="我是主理人：输入认领码将本设备设为主理人"
-            class="flex-1 min-w-0 bg-gray-50 rounded-lg px-2.5 py-1 text-xs border border-gray-200"
-            @confirm="handleClaimOwner"
-          />
-          <text
-            class="bg-brand text-white px-2.5 py-1 rounded-lg font-semibold shrink-0"
-            @click="handleClaimOwner"
-          >
-            绑定
-          </text>
-        </view>
-      </view>
-
-      <!-- 按需展开的三态视角预览切换器（仅开发环境或主理人可见，避免访客误触） -->
-      <view v-if="showDevRoleSwitch" class="pt-2 border-t border-gray-100">
-        <view class="text-xs text-muted mb-1.5">切换预览不同身份下的界面权限效果：</view>
-        <view class="flex gap-1.5">
-          <view
-            v-for="r in roles"
-            :key="r.value"
-            class="flex-1 text-center py-1.5 rounded-lg text-xs font-semibold"
-            :class="authStore.role === r.value ? 'bg-brand text-white' : 'bg-gray-100 text-muted'"
-            @click="authStore.switchRole(r.value)"
-          >
-            {{ r.label }}
-          </view>
-        </view>
+          保存
+        </text>
       </view>
     </view>
 
     <!-- 卡片 2：菜本显示偏好与分类标签管理 -->
-    <view
-      v-if="authStore.canOrder"
-      class="bg-white rounded-xl p-3.5 shadow-sm border border-gray-100 flex flex-col gap-3"
-    >
-      <!-- 分类标签管理入口 -->
+    <view class="bg-white rounded-xl p-3.5 shadow-sm border border-gray-100 flex flex-col gap-3">
       <view
-        v-if="authStore.isOwner"
         class="flex items-center justify-between gap-2 pb-2.5 border-b border-gray-100"
         @click="goTagManage"
       >
@@ -333,12 +352,11 @@ function confirmReplaceImport() {
         <text class="text-brand font-bold shrink-0">管理 ➔</text>
       </view>
 
-      <!-- 隐藏内置示例菜开关 -->
       <view class="flex items-center justify-between gap-3" @click="handleToggleHideDemos">
         <view class="flex-1 min-w-0">
           <view class="text-sm font-bold text-ink">隐藏内置示例菜（{{ demoRecipesCount }} 道）</view>
           <view class="text-xs text-muted mt-0.5 leading-snug">
-            当前自录私房菜 {{ privateRecipesCount }} 道；开启后主理人与好友仅看自录菜，未受邀访客/微信审核员仍正常展示示例菜
+            当前自录私房菜 {{ privateRecipesCount }} 道；开启后你的菜本与群点菜页仅显示自录菜（未登录访客仍可见示例菜）
           </view>
         </view>
 
@@ -358,7 +376,6 @@ function confirmReplaceImport() {
           厨房常备底料库（{{ kitchenStore.pantryStaples.length }} 项）
         </text>
         <text
-          v-if="authStore.isOwner"
           class="text-xs text-muted underline shrink-0"
           @click="confirmResetStaples"
         >
@@ -367,10 +384,9 @@ function confirmReplaceImport() {
       </view>
 
       <view class="text-xs text-muted leading-snug">
-        在此列表内的底料汇总买菜清单时默认折叠免买；若某样（如小葱）家里不常备，点 ✕ 移出后每次都会提醒采购。
+        在此列表内的底料汇总买菜清单时默认折叠免买；点 ✕ 移出后每次都会提醒采购。
       </view>
 
-      <!-- 当前已设常备项（可点击 ✕ 移除） -->
       <view class="flex flex-wrap gap-1.5">
         <view
           v-for="s in kitchenStore.pantryStaples"
@@ -379,7 +395,6 @@ function confirmReplaceImport() {
         >
           <text>{{ s }}</text>
           <text
-            v-if="authStore.isOwner"
             class="text-muted font-bold pl-0.5"
             @click="handleRemoveStaple(s)"
           >
@@ -388,35 +403,32 @@ function confirmReplaceImport() {
         </view>
       </view>
 
-      <!-- 主理人可一键点选追加常用酱料或自由输入 -->
-      <template v-if="authStore.isOwner">
-        <view v-if="suggestedStaplePicks.length > 0" class="flex items-center gap-1 flex-wrap pt-1">
-          <text class="text-xs text-muted">快捷加入常备：</text>
-          <text
-            v-for="pick in suggestedStaplePicks"
-            :key="pick"
-            class="px-2 py-0.5 rounded-full text-xs bg-brandLight text-brand font-medium"
-            @click="handleAddStaple(pick)"
-          >
-            + {{ pick }}
-          </text>
-        </view>
+      <view v-if="suggestedStaplePicks.length > 0" class="flex items-center gap-1 flex-wrap pt-1">
+        <text class="text-xs text-muted">快捷加入常备：</text>
+        <text
+          v-for="pick in suggestedStaplePicks"
+          :key="pick"
+          class="px-2 py-0.5 rounded-full text-xs bg-brandLight text-brand font-medium"
+          @click="handleAddStaple(pick)"
+        >
+          + {{ pick }}
+        </text>
+      </view>
 
-        <view class="flex items-center gap-1.5">
-          <input
-            v-model="stapleInput"
-            placeholder="添加家里常备调料/干货（如：花椒、鸡精）"
-            class="flex-1 min-w-0 bg-gray-50 rounded-lg px-2.5 py-1 text-xs border border-gray-200"
-            @confirm="handleAddStaple()"
-          />
-          <text
-            class="bg-brand text-white px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0"
-            @click="handleAddStaple()"
-          >
-            + 添加
-          </text>
-        </view>
-      </template>
+      <view class="flex items-center gap-1.5">
+        <input
+          v-model="stapleInput"
+          placeholder="添加家里常备调料/干货（如：花椒、鸡精）"
+          class="flex-1 min-w-0 bg-gray-50 rounded-lg px-2.5 py-1 text-xs border border-gray-200"
+          @confirm="handleAddStaple()"
+        />
+        <text
+          class="bg-brand text-white px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0"
+          @click="handleAddStaple()"
+        >
+          + 添加
+        </text>
+      </view>
     </view>
 
     <!-- 卡片 4：好友饮食忌口档案 -->
@@ -432,7 +444,6 @@ function confirmReplaceImport() {
         >
           <text>{{ t }}</text>
           <text
-            v-if="authStore.canOrder"
             class="text-muted font-bold pl-0.5"
             @click="authStore.removeFriendTaboo(t)"
           >
@@ -440,10 +451,10 @@ function confirmReplaceImport() {
           </text>
         </view>
         <text v-if="authStore.friendTaboos.length === 0" class="text-xs text-muted">
-          暂未记录好友忌口
+          暂未记录好友忌口（群友点菜时提交的忌口也会自动汇总到这里）
         </text>
       </view>
-      <view v-if="authStore.canOrder" class="flex items-center gap-1.5 pt-0.5">
+      <view class="flex items-center gap-1.5 pt-0.5">
         <input
           v-model="tabooInput"
           placeholder="如：小美：不吃辣 / 阿杰：不吃香菜"
@@ -460,10 +471,7 @@ function confirmReplaceImport() {
     </view>
 
     <!-- 卡片 5：数据防丢备份、Obsidian Markdown 导出与 JSON 导入恢复 -->
-    <view
-      v-if="authStore.isOwner"
-      class="bg-white rounded-xl p-3.5 shadow-sm border border-gray-100 flex flex-col gap-2.5"
-    >
+    <view class="bg-white rounded-xl p-3.5 shadow-sm border border-gray-100 flex flex-col gap-2.5">
       <view class="flex items-center justify-between gap-2">
         <text class="text-sm font-bold text-ink">数据备份与 Obsidian 导出</text>
         <view
@@ -503,7 +511,6 @@ function confirmReplaceImport() {
         {{ showImportPanel ? '收起导入面板 ▲' : '📥 粘贴 JSON 备份导入恢复 ▼' }}
       </view>
 
-      <!-- 展开式 JSON 粘贴导入面板 -->
       <view v-if="showImportPanel" class="pt-2 border-t border-gray-100 flex flex-col gap-2">
         <textarea
           v-model="importJsonText"
