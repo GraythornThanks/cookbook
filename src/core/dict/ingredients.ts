@@ -1,4 +1,4 @@
-import type { AisleCategory, IngredientDictEntry } from '@/types/domain'
+import type { AisleCategory, IngredientDictEntry, StorageZone } from '@/types/domain'
 
 export const INGREDIENT_DICT: IngredientDictEntry[] = [
   { standardName: '番茄', aliases: ['西红柿', '洋柿子'], category: '蔬果区', defaultUnit: '个', defaultShelfDays: 5, isDefaultStaple: false },
@@ -107,3 +107,147 @@ export function normalizeIngredient(rawName: string): {
 export const DEFAULT_PANTRY_STAPLES: string[] = INGREDIENT_DICT
   .filter(item => item.isDefaultStaple)
   .map(item => item.standardName)
+
+export const AISLE_ORDER: AisleCategory[] = [
+  '蔬果区',
+  '肉禽蛋',
+  '水产区',
+  '豆制品冷藏',
+  '粮油调味',
+  '酒水零食其他',
+]
+
+export const QUICK_SHOPPING_MISC: string[] = [
+  '快乐水',
+  '冰块',
+  '啤酒',
+  '时令水果',
+  '餐巾纸',
+  '保鲜膜',
+]
+
+export const QUICK_FRIDGE_PICKS: Record<StorageZone, string[]> = {
+  冷藏: ['鸡蛋', '番茄', '嫩豆腐', '西兰花', '青椒', '白萝卜', '鲫鱼', '金针菇', '小葱'],
+  冷冻: ['肥牛卷', '牛腩', '鸡中翅', '猪梅花肉', '五花肉', '虾仁', '水饺'],
+  常温: ['马铃薯', '洋葱', '紫菜', '可乐', '大蒜', '生姜'],
+}
+
+const FROZEN_DEFAULTS = new Set([
+  '肥牛卷',
+  '牛腩',
+  '鸡中翅',
+  '猪梅花肉',
+  '五花肉',
+  '虾仁',
+  '水饺',
+  '丸子',
+])
+
+const ROOM_TEMP_VEG = new Set(['马铃薯', '洋葱', '大蒜', '生姜'])
+
+const NON_STOCKABLE_KEYWORDS = [
+  '纸巾',
+  '餐巾纸',
+  '抽纸',
+  '厨房纸',
+  '湿巾',
+  '保鲜膜',
+  '保鲜袋',
+  '垃圾袋',
+  '洗洁精',
+  '锡纸',
+  '烘焙纸',
+  '牙签',
+  '竹签',
+  '一次性',
+  '冰块',
+  '木炭',
+]
+
+const DRINK_SNACK_KEYWORDS = [
+  '可乐',
+  '快乐水',
+  '雪碧',
+  '汽水',
+  '气泡水',
+  '啤酒',
+  '红酒',
+  '果酒',
+  '果汁',
+  '奶茶',
+  '酸奶',
+  '牛奶',
+  '矿泉水',
+  '饮料',
+  '零食',
+  '薯片',
+]
+
+const FRUIT_KEYWORDS = [
+  '水果',
+  '西瓜',
+  '草莓',
+  '苹果',
+  '橙子',
+  '砂糖橘',
+  '葡萄',
+  '蓝莓',
+  '香蕉',
+  '柠檬',
+]
+
+export function isNonStockableMisc(name: string): boolean {
+  return NON_STOCKABLE_KEYWORDS.some(kw => name.includes(kw))
+}
+
+export function inferDefaultStorageZone(
+  standardName: string,
+  category: AisleCategory,
+): StorageZone {
+  if (FROZEN_DEFAULTS.has(standardName) || standardName.includes('冻')) {
+    return '冷冻'
+  }
+  if (
+    category === '粮油调味'
+    || category === '酒水零食其他'
+    || ROOM_TEMP_VEG.has(standardName)
+  ) {
+    return '常温'
+  }
+  return '冷藏'
+}
+
+export function classifyShoppingMisc(rawName: string): {
+  standardName: string
+  category: AisleCategory
+  nonStockable: boolean
+} {
+  const cleaned = rawName.trim()
+  if (isNonStockableMisc(cleaned)) {
+    return {
+      standardName: cleaned,
+      category: '酒水零食其他',
+      nonStockable: true,
+    }
+  }
+  if (DRINK_SNACK_KEYWORDS.some(kw => cleaned.includes(kw))) {
+    return {
+      standardName: cleaned === '快乐水' ? '可乐' : cleaned,
+      category: '酒水零食其他',
+      nonStockable: false,
+    }
+  }
+  if (FRUIT_KEYWORDS.some(kw => cleaned.includes(kw))) {
+    return {
+      standardName: cleaned,
+      category: '蔬果区',
+      nonStockable: false,
+    }
+  }
+  const norm = normalizeIngredient(cleaned)
+  return {
+    standardName: norm.standardName,
+    category: norm.category,
+    nonStockable: false,
+  }
+}

@@ -5,6 +5,8 @@ import type { UserRole } from '@/types/domain'
 
 export const useAuthStore = defineStore('auth', () => {
   const role = ref<UserRole>('owner')
+  const inviteToken = ref<string>('')
+  const ownerClaimCode = ref<string>('')
   const friendTaboos = ref<string[]>([...DEFAULT_FRIEND_TABOOS])
 
   const isOwner = computed(() => role.value === 'owner')
@@ -20,17 +22,34 @@ export const useAuthStore = defineStore('auth', () => {
   })
 
   async function initAuth(): Promise<void> {
-    const [resolvedRole, savedTaboos] = await Promise.all([
+    const [resolvedRole, savedTaboos, token] = await Promise.all([
       repository.resolveUserRole(),
       repository.listFriendTaboos(),
+      repository.getInviteToken(),
     ])
     role.value = resolvedRole
     friendTaboos.value = savedTaboos
+    inviteToken.value = token
+    ownerClaimCode.value = repository.getOwnerClaimCode()
+  }
+
+  async function claimOwnerDevice(code: string): Promise<{ ok: boolean; message?: string }> {
+    const res = await repository.claimOwnerByCode(code)
+    if (res.ok) {
+      await initAuth()
+    }
+    return res
   }
 
   async function switchRole(nextRole: UserRole): Promise<void> {
     role.value = nextRole
     await repository.saveUserRole(nextRole)
+  }
+
+  async function rotateInviteToken(): Promise<string> {
+    const next = await repository.rotateInviteToken()
+    inviteToken.value = next
+    return next
   }
 
   async function addFriendTaboo(rawRule: string): Promise<boolean> {
@@ -48,12 +67,16 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     role,
+    inviteToken,
+    ownerClaimCode,
     friendTaboos,
     isOwner,
     canOrder,
     roleLabel,
     initAuth,
+    claimOwnerDevice,
     switchRole,
+    rotateInviteToken,
     addFriendTaboo,
     removeFriendTaboo,
   }

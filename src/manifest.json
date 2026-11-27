@@ -6,7 +6,8 @@
   "versionCode": "100",
   "transformPx": false,
   "mp-weixin": {
-    "appid": "",
+    "appid": "wx82d86bd55c7064bf",
+    "cloudfunctionRoot": "cloudfunctions/",
     "setting": {
       "urlCheck": true,
       "es6": true,

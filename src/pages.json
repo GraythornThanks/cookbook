@@ -59,6 +59,12 @@
       "root": "pages-event",
       "pages": [
         {
+          "path": "invite/index",
+          "style": {
+            "navigationBarTitleText": "好友受邀点菜"
+          }
+        },
+        {
           "path": "match/index",
           "style": {
             "navigationBarTitleText": "冰箱食材配菜"

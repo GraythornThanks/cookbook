@@ -1,6 +1,16 @@
 import type { FridgeItem, Recipe, ShoppingItem } from '@/types/domain'
 import { formatScaledNumber, scaleIngredients, scaleIngredientsByMultiplier } from './scaler'
 
+function formatFridgeHint(f: FridgeItem): string {
+  if (f.note?.trim()) {
+    return `冰箱已有 ${f.note.trim()}`
+  }
+  if (f.quantity !== undefined && f.quantity > 0) {
+    return `冰箱已有 ${f.quantity}${f.unit || ''}`
+  }
+  return f.zone ? `冰箱${f.zone}已有` : '冰箱已有'
+}
+
 export interface SelectedRecipePlan {
   recipe: Recipe
   /** 中式合餐制：本道菜做几份（默认 1 份即原配方用量，2 份即双倍用量） */
@@ -92,7 +102,7 @@ export function aggregateShoppingList(
       displayAmount: amountParts.join(' + ') || '适量',
       sources: Array.from(bucket.sources),
       isStaple: bucket.isStaple,
-      inFridgeHint: fridgeHit ? `冰箱已有 ${fridgeHit.quantity}${fridgeHit.unit}` : undefined,
+      inFridgeHint: fridgeHit ? formatFridgeHint(fridgeHit) : undefined,
       checked: false,
     })
   }

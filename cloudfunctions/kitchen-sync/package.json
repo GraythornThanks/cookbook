@@ -1,0 +1,9 @@
+{
+  "name": "kitchen-sync",
+  "version": "2.0.1",
+  "description": "私房厨房双端(微信小程序 + Linux H5)云同步与群点菜邀约云函数",
+  "main": "index.js",
+  "dependencies": {
+    "@cloudbase/node-sdk": "^4.2.1"
+  }
+}

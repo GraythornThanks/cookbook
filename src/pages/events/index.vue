@@ -24,6 +24,7 @@ const showCreatePanel = ref(false)
 const showEditMetaPanel = ref(false)
 const showTabooPanel = ref(false)
 const showMenuDrawer = ref(false)
+const showShareModal = ref(false)
 
 const newTabooInput = ref('')
 
@@ -90,12 +91,12 @@ onShow(async () => {
 })
 
 onShareAppMessage(() => {
-  const evt = kitchenStore.activeEvent
+  const cur = kitchenStore.activeEvent
   return {
-    title: evt ? `来点菜：${evt.title}（${evt.mealDate} ${evt.mealSlot}）` : '来看看我的私房菜单点菜吧',
-    path: evt
-      ? `/pages/events/index?eventId=${evt.id}&invite=1`
-      : '/pages/events/index?invite=1',
+    title: cur
+      ? `🍽️ 快来点菜：${cur.title}（${cur.mealDate} ${cur.mealSlot}）`
+      : '来看看我的私房菜单点菜吧',
+    path: kitchenStore.buildInvitePagePath(cur?.id),
   }
 })
 
@@ -385,16 +386,35 @@ async function copyInviteMessage() {
     .map(c => c.recipe?.title)
     .filter(Boolean)
     .join('、')
+  const inviteUrl = kitchenStore.buildH5InviteUrl(evt.value.id)
   const msg = [
     `🍽️ 邀你点菜：【${evt.value.title}】`,
     `📅 ${evt.value.mealDate} · ${evt.value.mealSlot}${headPart}`,
     existingNames ? `目前已点：${existingNames}` : '私房菜单已备好，等你翻牌！',
-    `💬 想吃哪道拿手菜或有忌口直接告诉我～`,
+    `👇 点击下方链接直接进入点菜与登记忌口：`,
+    inviteUrl,
   ].join('\n')
   const ok = await deviceAdapter.copyText(msg)
   if (ok) {
-    uni.showToast({ title: '点菜邀约已复制，快发给好友吧', icon: 'success' })
+    showShareModal.value = false
+    uni.showToast({ title: '邀约文案与点菜链接已复制，快发群里吧', icon: 'success' })
   }
+}
+
+function previewFriendInvitePage() {
+  if (!evt.value) return
+  showShareModal.value = false
+  uni.navigateTo({ url: kitchenStore.buildInvitePagePath(evt.value.id) })
+}
+
+async function handleRefreshOrders() {
+  await kitchenStore.refreshEventsAndTaboos()
+  uni.showToast({ title: '已同步最新点单动态', icon: 'none' })
+}
+
+async function handleResetToken() {
+  await authStore.rotateInviteToken()
+  uni.showToast({ title: '已重置邀约口令，旧分享链接自动作废', icon: 'none' })
 }
 
 async function generateShopping() {
@@ -706,19 +726,12 @@ function goRecipeDetail(recipeId: string) {
           >
             📋 复制菜单
           </text>
-          <!-- #ifdef MP-WEIXIN -->
-          <button open-type="share" class="share-pill bg-brandLight text-brand">
-            📤 转发点菜
-          </button>
-          <!-- #endif -->
-          <!-- #ifndef MP-WEIXIN -->
           <text
-            class="bg-brandLight text-brand px-2 py-0.5 rounded-lg font-semibold"
-            @click="copyInviteMessage"
+            class="bg-brand text-white px-2.5 py-0.5 rounded-lg font-semibold"
+            @click="showShareModal = true"
           >
-            📤 复制邀约
+            📤 分享群点菜
           </text>
-          <!-- #endif -->
         </view>
       </view>
 
@@ -811,9 +824,17 @@ function goRecipeDetail(recipeId: string) {
     <!-- 已点菜品列表区 -->
     <view v-if="evt" class="flex flex-col gap-2">
       <view class="flex items-center justify-between px-0.5">
-        <text class="text-sm font-bold text-ink">
-          本局菜单（{{ orderedCards.length }} 道）
-        </text>
+        <view class="flex items-center gap-1.5">
+          <text class="text-sm font-bold text-ink">
+            本局菜单（{{ orderedCards.length }} 道）
+          </text>
+          <text
+            class="text-xs text-muted bg-white border border-gray-200 px-1.5 py-0.2 rounded"
+            @click="handleRefreshOrders"
+          >
+            ↻ 同步
+          </text>
+        </view>
         <text class="text-xs text-brand font-medium" @click="goBrowseToOrder">
           去菜本挑 ➔
         </text>
@@ -1027,6 +1048,75 @@ function goRecipeDetail(recipeId: string) {
       </view>
     </view>
 
+    <!-- 分享饭局邀约到群弹窗 -->
+    <view
+      v-if="showShareModal && evt"
+      class="drawer-mask fixed inset-0 flex items-center justify-center px-5"
+      @click="showShareModal = false"
+    >
+      <view class="bg-white rounded-2xl p-4 w-full max-w-sm shadow-lg flex flex-col gap-3" @click.stop>
+        <view class="flex items-center justify-between">
+          <text class="text-base font-bold text-ink">分享饭局邀约到微信群</text>
+          <text class="text-xs text-muted px-1" @click="showShareModal = false">✕</text>
+        </view>
+
+        <view class="bg-bg rounded-xl p-3 border border-gray-100 text-xs">
+          <view class="font-bold text-ink text-sm mb-1">🍽️ {{ evt.title }}</view>
+          <view class="text-muted">
+            {{ evt.mealDate }} · {{ evt.mealSlot }}{{ evt.headcount ? ` · 约${evt.headcount}人` : '' }}
+            · 当前已点 {{ orderedCards.length }} 道
+          </view>
+          <view class="text-brand mt-1.5 leading-snug">
+            群友点击分享卡片/链接即可免注册进入「好友受邀点菜页」，翻牌想吃的拿手菜、附议加菜并登记忌口。
+          </view>
+        </view>
+
+        <view class="flex flex-col gap-2">
+          <!-- #ifdef MP-WEIXIN -->
+          <button
+            open-type="share"
+            class="share-card-btn bg-brand text-white"
+            @click="showShareModal = false"
+          >
+            💬 一键转发小程序点菜卡到群里
+          </button>
+          <view
+            class="bg-brandLight text-brand text-center py-2.5 rounded-xl text-xs font-bold"
+            @click="copyInviteMessage"
+          >
+            📋 复制群邀约文字
+          </view>
+          <!-- #endif -->
+
+          <!-- #ifndef MP-WEIXIN -->
+          <view
+            class="bg-brand text-white text-center py-2.5 rounded-xl text-xs font-bold shadow-sm"
+            @click="copyInviteMessage"
+          >
+            📋 复制群邀约文字 + 专属点菜链接
+          </view>
+          <!-- #endif -->
+
+          <view
+            class="bg-gray-100 text-ink text-center py-2 rounded-xl text-xs font-semibold"
+            @click="previewFriendInvitePage"
+          >
+            👀 预览「群友点击进入点菜」页面效果
+          </view>
+        </view>
+
+        <view
+          v-if="authStore.isOwner"
+          class="flex items-center justify-between pt-2 border-t border-gray-100 text-xs text-muted"
+        >
+          <text class="truncate mr-2">邀约口令：{{ authStore.inviteToken }}</text>
+          <text class="text-red-500 shrink-0 underline" @click="handleResetToken">
+            重置口令(使旧链接作废)
+          </text>
+        </view>
+      </view>
+    </view>
+
     <!-- 页内快捷点菜抽屉 / 点菜墙 -->
     <view
       v-if="showMenuDrawer"
@@ -1177,6 +1267,21 @@ function goRecipeDetail(recipeId: string) {
 }
 
 .share-pill::after {
+  border: none;
+}
+
+.share-card-btn {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 700;
+  border-radius: 12px;
+  border: none;
+  width: 100%;
+}
+
+.share-card-btn::after {
   border: none;
 }
 

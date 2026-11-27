@@ -1,0 +1,28 @@
+{
+  "version": "2.0",
+  "envId": "cookbook-d6gsehp09c929ba9c",
+  "functionRoot": "./cloudfunctions",
+  "functions": [
+    {
+      "name": "kitchen-sync",
+      "runtime": "Nodejs18.15",
+      "handler": "index.main",
+      "timeout": 15,
+      "installDependency": true
+    },
+    {
+      "name": "content-guard",
+      "runtime": "Nodejs18.15",
+      "handler": "index.main",
+      "timeout": 10,
+      "installDependency": true
+    },
+    {
+      "name": "auth-space",
+      "runtime": "Nodejs18.15",
+      "handler": "index.main",
+      "timeout": 10,
+      "installDependency": true
+    }
+  ]
+}

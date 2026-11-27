@@ -221,4 +221,104 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     expect(quickRes.action).toBe('added')
     expect(kitchen.orderingDishIds.has('demo-tomato-egg')).toBe(true)
   })
+
+  it('preserves manual shopping items on rebuild, promotes folded staples, and skips non-stockable misc when restocking fridge', async () => {
+    const mem = new Map<string, string>()
+    ;(globalThis as unknown as { uni: unknown }).uni = {
+      getStorageSync: (k: string) => mem.get(k) || '',
+      setStorageSync: (k: string, v: string) => mem.set(k, v),
+    }
+
+    setActivePinia(createPinia())
+    const kitchen = useKitchenStore()
+    await kitchen.ensureInitialized()
+
+    // 随手添加非菜谱杂项（餐巾纸为日用非入库项，快乐水归一化为可乐）
+    await kitchen.addManualShoppingItem('餐巾纸 2包')
+    await kitchen.addManualShoppingItem('快乐水 2瓶')
+
+    // 重新从饭局汇总清单时，随手添项不会丢失
+    await kitchen.rebuildShoppingFromEvent()
+    expect(kitchen.activeShoppingItems.some(i => i.standardName === '餐巾纸')).toBe(true)
+    expect(kitchen.activeShoppingItems.some(i => i.standardName === '可乐')).toBe(true)
+
+    // 常备调料默认折叠在 stapleShoppingItems，点击补货可移入待买区且再次汇总不退回
+    const oysterStaple = kitchen.stapleShoppingItems.find(i => i.standardName === '蚝油')
+    expect(oysterStaple).toBeTruthy()
+    await kitchen.promoteStapleToBuy(oysterStaple!.id)
+    await kitchen.rebuildShoppingFromEvent()
+    expect(kitchen.activeShoppingItems.some(i => i.standardName === '蚝油')).toBe(true)
+
+    // 勾选「餐巾纸」与「牛腩」执行一键入库：牛腩进入冷冻室，餐巾纸自动略过不污染冰箱
+    const tissue = kitchen.activeShoppingItems.find(i => i.standardName === '餐巾纸')!
+    const brisket = kitchen.activeShoppingItems.find(i => i.standardName === '牛腩')!
+    await kitchen.toggleShoppingCheck(tissue.id)
+    await kitchen.toggleShoppingCheck(brisket.id)
+
+    const restockRes = await kitchen.restockCheckedToFridge()
+    expect(restockRes).toEqual({ stockedCount: 1, skippedMiscCount: 1 })
+    expect(kitchen.fridgeItems.some(f => f.standardName === '牛腩' && f.zone === '冷冻')).toBe(true)
+    expect(kitchen.fridgeItems.some(f => f.standardName === '餐巾纸')).toBe(false)
+  })
+
+  it('supports sharing event invite link, friend token validation, co-ordering/seconding dishes, and token rotation', async () => {
+    const mem = new Map<string, string>()
+    ;(globalThis as unknown as { uni: unknown }).uni = {
+      getStorageSync: (k: string) => mem.get(k) || '',
+      setStorageSync: (k: string, v: string) => mem.set(k, v),
+    }
+
+    setActivePinia(createPinia())
+    const kitchen = useKitchenStore()
+    await kitchen.ensureInitialized()
+
+    const party = await kitchen.createEvent({
+      eventType: 'gathering',
+      title: '周六火锅家宴',
+      mealDate: '2026-11-28',
+      mealSlot: '家宴聚餐',
+      headcount: 5,
+    })
+    const invitePath = kitchen.buildInvitePagePath(party.id)
+    expect(invitePath).toContain('/pages-event/invite/index?eventId=')
+    const tokenMatch = invitePath.match(/token=([^&]+)/)
+    const validToken = decodeURIComponent(tokenMatch![1])
+
+    // 群友「阿杰」点击分享链接进入点菜页并点选可乐鸡翅
+    const enterOk = await kitchen.enterSharedInvite(party.id, validToken, '阿杰')
+    expect(enterOk.ok).toBe(true)
+
+    await kitchen.mutateSharedEventOrder({
+      eventId: party.id,
+      inviteToken: validToken,
+      op: 'orderOrSecond',
+      recipeId: 'demo-cola-wings',
+      orderedBy: '阿杰',
+    })
+    expect(kitchen.activeEvent?.orderedDishes[0].orderedBy).toBe('阿杰')
+
+    // 第二位群友「小林」点击同一道菜：自动追加附议署名，不会误删阿杰的点单
+    await kitchen.mutateSharedEventOrder({
+      eventId: party.id,
+      inviteToken: validToken,
+      op: 'orderOrSecond',
+      recipeId: 'demo-cola-wings',
+      orderedBy: '小林',
+    })
+    expect(kitchen.activeEvent?.orderedDishes[0].orderedBy).toBe('阿杰、小林')
+
+    // 小林再次点击：仅撤回自己的附议，保留阿杰的点单
+    await kitchen.mutateSharedEventOrder({
+      eventId: party.id,
+      inviteToken: validToken,
+      op: 'orderOrSecond',
+      recipeId: 'demo-cola-wings',
+      orderedBy: '小林',
+    })
+    expect(kitchen.activeEvent?.orderedDishes[0].orderedBy).toBe('阿杰')
+
+    // 错误或已重置的口令将被拦截拒绝
+    const enterBad = await kitchen.enterSharedInvite(party.id, 'inv-expired-wrong')
+    expect(enterBad.ok).toBe(false)
+  })
 })

@@ -1,16 +1,31 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { repository } from '@/adapters/repository'
+import {
+  repository,
+  STORAGE_KEYS,
+  type FriendOrderMutateParams,
+  type InviteLandingPayload,
+} from '@/adapters/repository'
 import { aggregateShoppingList } from '@/core/aggregator'
-import { DEFAULT_PANTRY_STAPLES, normalizeIngredient } from '@/core/dict/ingredients'
+import {
+  AISLE_ORDER,
+  classifyShoppingMisc,
+  DEFAULT_PANTRY_STAPLES,
+  inferDefaultStorageZone,
+  isNonStockableMisc,
+  normalizeIngredient,
+} from '@/core/dict/ingredients'
 import { matchRecipesByFridge } from '@/core/matcher'
+import { parseFreeIngredientLine } from '@/core/parser'
 import { detectRecipeTabooConflicts, type TabooConflict } from '@/core/taboo'
 import type {
+  AisleCategory,
   EventStatus,
   FridgeItem,
   MealEvent,
   MealSlot,
   ShoppingItem,
+  StorageZone,
 } from '@/types/domain'
 import { useAuthStore } from './auth'
 import { useRecipeStore } from './recipe'
@@ -20,6 +35,8 @@ export interface EventConflictSummary {
   recipeTitle: string
   conflicts: TabooConflict[]
 }
+
+const STORAGE_ZONES: StorageZone[] = ['冷藏', '冷冻', '常温']
 
 export const useKitchenStore = defineStore('kitchen', () => {
   const events = ref<MealEvent[]>([])
@@ -50,7 +67,6 @@ export const useKitchenStore = defineStore('kitchen', () => {
     () => new Set(activeEvent.value?.orderedDishes.map(d => d.recipeId) || []),
   )
 
-  // 当前正在进行中的点菜饭局（供私房菜本首页「+」快捷加菜优先定位）
   const orderingEvent = computed<MealEvent | null>(() => {
     if (activeEvent.value && activeEvent.value.status !== 'done') {
       return activeEvent.value
@@ -85,15 +101,39 @@ export const useKitchenStore = defineStore('kitchen', () => {
     matchRecipesByFridge(recipeStore.visibleRecipes, fridgeItems.value, pantryStaples.value),
   )
 
+  const fridgeNameSet = computed(
+    () => new Set(fridgeItems.value.map(i => i.standardName)),
+  )
+
+  const fridgeByZone = computed(() => {
+    return STORAGE_ZONES.map((zone) => {
+      const list = fridgeItems.value
+        .filter(item => (item.zone || inferDefaultStorageZone(item.standardName, item.category)) === zone)
+        .sort((a, b) => Number(Boolean(b.urgent)) - Number(Boolean(a.urgent)))
+      return { zone, items: list }
+    }).filter(g => g.items.length > 0)
+  })
+
+  // 待买超市分区（不含默认折叠的常备底料）
+  const activeShoppingItems = computed(() =>
+    shoppingItems.value.filter(i => !i.isStaple),
+  )
+
+  // 默认折叠在底部的常备底料核对项
+  const stapleShoppingItems = computed(() =>
+    shoppingItems.value.filter(i => i.isStaple),
+  )
+
   const groupedShopping = computed(() => {
-    const groups = new Map<string, ShoppingItem[]>()
-    for (const item of shoppingItems.value) {
-      const groupName = item.isStaple ? '常备调料（可核对）' : item.category
-      const arr = groups.get(groupName) || []
+    const groups = new Map<AisleCategory, ShoppingItem[]>()
+    for (const item of activeShoppingItems.value) {
+      const arr = groups.get(item.category) || []
       arr.push(item)
-      groups.set(groupName, arr)
+      groups.set(item.category, arr)
     }
-    return Array.from(groups.entries())
+    return AISLE_ORDER
+      .filter(cat => groups.has(cat))
+      .map(cat => [cat, groups.get(cat)!] as [AisleCategory, ShoppingItem[]])
   })
 
   function syncOrderTabBadge(): void {
@@ -106,7 +146,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
         uni.removeTabBarBadge({ index: 1, fail: () => {} })
       }
     } catch {
-      // 非 TabBar 页面或单元测试环境下静默忽略
+      // 非 TabBar 页面或单测环境下静默忽略
     }
   }
 
@@ -118,7 +158,39 @@ export const useKitchenStore = defineStore('kitchen', () => {
     syncOrderTabBadge()
   }
 
+  let storageListenerBound = false
+
+  function bindCrossTabSyncIfH5(): void {
+    if (storageListenerBound || typeof window === 'undefined') return
+    storageListenerBound = true
+    window.addEventListener('storage', async (e) => {
+      if (
+        e.key === STORAGE_KEYS.EVENTS
+        || e.key === STORAGE_KEYS.TABOOS
+        || e.key === STORAGE_KEYS.RECIPES
+      ) {
+        await refreshEventsAndTaboos()
+      }
+    })
+  }
+
+  async function refreshEventsAndTaboos(): Promise<void> {
+    const [latestEvents, latestTaboos, latestRecipes] = await Promise.all([
+      repository.listEvents(),
+      repository.listFriendTaboos(),
+      repository.listRecipes(),
+    ])
+    events.value = latestEvents
+    authStore.friendTaboos = latestTaboos
+    recipeStore.recipes = latestRecipes
+    if (!events.value.some(evt => evt.id === activeEventId.value)) {
+      activeEventId.value = ongoingEvents.value[0]?.id || events.value[0]?.id || ''
+    }
+    syncOrderTabBadge()
+  }
+
   async function ensureInitialized(): Promise<void> {
+    bindCrossTabSyncIfH5()
     if (initialized.value) return
     await Promise.all([recipeStore.ensureLoaded(), authStore.initAuth()])
     const [loadedEvents, savedActiveId, loadedFridge, loadedShopping] = await Promise.all([
@@ -134,6 +206,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
         : loadedEvents[0]?.id || ''
     fridgeItems.value = loadedFridge
     shoppingItems.value = loadedShopping
+    dinerNickname.value = repository.getDinerNickname()
     initialized.value = true
     syncOrderTabBadge()
   }
@@ -257,7 +330,6 @@ export const useKitchenStore = defineStore('kitchen', () => {
     note = '',
   ): Promise<'added' | 'exists' | 'locked'> {
     await ensureInitialized()
-    // 若当前查看的是已归档历史饭局，优先切到进行中的第一场饭局或自动新建
     let targetEvt = activeEvent.value
     if (!targetEvt || targetEvt.status === 'done') {
       if (ongoingEvents.value.length > 0) {
@@ -405,6 +477,80 @@ export const useKitchenStore = defineStore('kitchen', () => {
     await persistEvents()
   }
 
+  function saveDinerName(name: string): void {
+    const clean = name.trim()
+    dinerNickname.value = clean
+    repository.saveDinerNickname(clean)
+  }
+
+  function buildInvitePagePath(eventId?: string): string {
+    const targetId = eventId || activeEvent.value?.id || ''
+    const token = authStore.inviteToken
+    return `/pages-event/invite/index?eventId=${encodeURIComponent(targetId)}&token=${encodeURIComponent(token)}`
+  }
+
+  function buildH5InviteUrl(eventId?: string): string {
+    const mpPath = buildInvitePagePath(eventId)
+    if (typeof window !== 'undefined' && window.location) {
+      const base = `${window.location.origin}${window.location.pathname}`
+      return `${base}#${mpPath}`
+    }
+    return mpPath
+  }
+
+  async function enterSharedInvite(
+    eventId: string,
+    inviteToken: string,
+    nickname?: string,
+  ): Promise<InviteLandingPayload> {
+    bindCrossTabSyncIfH5()
+    const payload = await repository.enterEventInvite(eventId, inviteToken, nickname)
+    if (payload.ok) {
+      if (payload.role) authStore.role = payload.role
+      if (payload.inviteToken) authStore.inviteToken = payload.inviteToken
+      if (payload.friendTaboos) authStore.friendTaboos = payload.friendTaboos
+      if (payload.recipes && payload.recipes.length > 0) {
+        recipeStore.recipes = payload.recipes
+      }
+      if (payload.tags && payload.tags.length > 0) {
+        recipeStore.managedTags = payload.tags
+      }
+      if (payload.events && payload.events.length > 0) {
+        events.value = payload.events
+      }
+      if (payload.event) {
+        const idx = events.value.findIndex(e => e.id === payload.event!.id)
+        if (idx >= 0) events.value[idx] = payload.event
+        else events.value.unshift(payload.event)
+        activeEventId.value = payload.event.id
+      }
+      initialized.value = true
+      syncOrderTabBadge()
+    }
+    return payload
+  }
+
+  async function mutateSharedEventOrder(
+    params: FriendOrderMutateParams,
+  ): Promise<{ ok: boolean; message?: string }> {
+    if (params.orderedBy?.trim()) {
+      saveDinerName(params.orderedBy)
+    }
+    const res = await repository.friendMutateOrder(params)
+    if (res.ok) {
+      if (res.event) {
+        const idx = events.value.findIndex(e => e.id === res.event!.id)
+        if (idx >= 0) events.value[idx] = res.event
+        else events.value.unshift(res.event)
+      }
+      if (res.friendTaboos) {
+        authStore.friendTaboos = res.friendTaboos
+      }
+      syncOrderTabBadge()
+    }
+    return { ok: res.ok, message: res.message }
+  }
+
   function buildEventShareText(evt: MealEvent | null = activeEvent.value): string {
     if (!evt) return ''
     const headStr = evt.headcount ? ` · ${evt.headcount}人` : ''
@@ -442,12 +588,24 @@ export const useKitchenStore = defineStore('kitchen', () => {
     return sections.join('\n──────────\n')
   }
 
+  // ==================== Tab 3: 智能买菜清单 ====================
+
   async function rebuildShoppingFromEvent(eventId?: string): Promise<void> {
     await ensureInitialized()
     const target = eventId
       ? events.value.find(e => e.id === eventId)
       : activeEvent.value
     if (!target) return
+
+    // 记录旧清单中的手动添项、勾选状态与主动移入待买的常备调料状态，避免重新汇总时丢失
+    const prevByName = new Map<string, ShoppingItem>()
+    const pureManualItems: ShoppingItem[] = []
+    for (const prev of shoppingItems.value) {
+      prevByName.set(prev.standardName, prev)
+      if (prev.isManual && prev.sources.every(s => s === '随手添项' || s.startsWith('缺料补买:'))) {
+        pureManualItems.push(prev)
+      }
+    }
 
     const plans = target.orderedDishes
       .map((dish) => {
@@ -460,8 +618,166 @@ export const useKitchenStore = defineStore('kitchen', () => {
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x))
 
-    shoppingItems.value = aggregateShoppingList(plans, pantryStaples.value, fridgeItems.value)
+    const aggregated = aggregateShoppingList(plans, pantryStaples.value, fridgeItems.value).map(
+      (item) => {
+        const old = prevByName.get(item.standardName)
+        if (!old) return item
+        const promotedFromStaple = Boolean(old.isManual && !old.isStaple)
+        return {
+          ...item,
+          checked: old.checked,
+          isStaple: promotedFromStaple ? false : item.isStaple,
+          isManual: promotedFromStaple || item.isManual,
+        }
+      },
+    )
+
+    const aggregatedNames = new Set(aggregated.map(i => i.standardName))
+    for (const manual of pureManualItems) {
+      if (!aggregatedNames.has(manual.standardName)) {
+        aggregated.push(manual)
+      }
+    }
+
+    shoppingItems.value = aggregated
     await repository.saveShoppingList(shoppingItems.value)
+  }
+
+  async function addManualShoppingItem(
+    rawInput: string,
+    categoryOverride?: AisleCategory,
+    sourceLabel = '随手添项',
+  ): Promise<ShoppingItem | null> {
+    await ensureInitialized()
+    const trimmed = rawInput.trim()
+    if (!trimmed) return null
+
+    const parsedLine = parseFreeIngredientLine(trimmed)
+    const namePart = trimmed.split(/[\s：:]+/)[0] || trimmed
+    const miscInfo = classifyShoppingMisc(namePart)
+
+    const standardName = miscInfo.nonStockable
+      ? namePart
+      : (miscInfo.category === '酒水零食其他' ? miscInfo.standardName : (parsedLine?.standardName || miscInfo.standardName))
+    const category = categoryOverride || miscInfo.category
+    const nonStockable = miscInfo.nonStockable || isNonStockableMisc(standardName)
+
+    const totalAmount = parsedLine?.amount ?? null
+    const unit = parsedLine?.unit || ''
+    const displayAmount =
+      totalAmount !== null
+        ? `${totalAmount}${unit}`
+        : (parsedLine?.amountText && parsedLine.amountText !== '适量'
+            ? parsedLine.amountText
+            : '1份')
+
+    const existing = shoppingItems.value.find(i => i.standardName === standardName)
+    if (existing) {
+      existing.isStaple = false
+      existing.isManual = true
+      existing.checked = false
+      existing.nonStockable = nonStockable
+      if (categoryOverride) existing.category = categoryOverride
+      if (!existing.sources.includes(sourceLabel)) {
+        existing.sources.push(sourceLabel)
+      }
+      if (totalAmount !== null && existing.totalAmount !== null && existing.unit === unit) {
+        existing.totalAmount += totalAmount
+        existing.displayAmount = `${existing.totalAmount}${unit}`
+      } else if (trimmed.includes(' ')) {
+        existing.displayAmount = displayAmount
+      }
+      await repository.saveShoppingList(shoppingItems.value)
+      return existing
+    }
+
+    const fridgeHit = fridgeItems.value.find(f => f.standardName === standardName)
+    const created: ShoppingItem = {
+      id: `shop-manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      standardName,
+      category,
+      totalAmount,
+      unit,
+      displayAmount,
+      sources: [sourceLabel],
+      isStaple: false,
+      isManual: true,
+      nonStockable,
+      inFridgeHint: fridgeHit ? `冰箱${fridgeHit.zone || ''}已有` : undefined,
+      checked: false,
+    }
+    shoppingItems.value.unshift(created)
+    await repository.saveShoppingList(shoppingItems.value)
+    return created
+  }
+
+  async function addMissingIngredientsToShopping(
+    recipeTitle: string,
+    missingNames: string[],
+  ): Promise<number> {
+    let count = 0
+    for (const name of missingNames) {
+      const added = await addManualShoppingItem(name, undefined, `缺料补买:${recipeTitle}`)
+      if (added) count += 1
+    }
+    return count
+  }
+
+  async function promoteStapleToBuy(id: string): Promise<void> {
+    const target = shoppingItems.value.find(i => i.id === id)
+    if (!target) return
+    target.isStaple = false
+    target.isManual = true
+    target.checked = false
+    await repository.saveShoppingList(shoppingItems.value)
+  }
+
+  async function demoteToStaple(id: string): Promise<void> {
+    const target = shoppingItems.value.find(i => i.id === id)
+    if (!target) return
+    target.isStaple = true
+    target.isManual = false
+    target.checked = false
+    await repository.saveShoppingList(shoppingItems.value)
+  }
+
+  async function updateShoppingItem(
+    id: string,
+    patch: {
+      standardName?: string
+      displayAmount?: string
+      category?: AisleCategory
+    },
+  ): Promise<void> {
+    const target = shoppingItems.value.find(i => i.id === id)
+    if (!target) return
+    if (patch.standardName?.trim()) {
+      target.standardName = patch.standardName.trim()
+      target.nonStockable = isNonStockableMisc(target.standardName)
+    }
+    if (patch.displayAmount !== undefined) {
+      target.displayAmount = patch.displayAmount.trim() || '适量'
+    }
+    if (patch.category) {
+      target.category = patch.category
+    }
+    target.isManual = true
+    await repository.saveShoppingList(shoppingItems.value)
+  }
+
+  async function removeShoppingItem(id: string): Promise<void> {
+    shoppingItems.value = shoppingItems.value.filter(i => i.id !== id)
+    await repository.saveShoppingList(shoppingItems.value)
+  }
+
+  async function clearCheckedShoppingItems(): Promise<number> {
+    const before = shoppingItems.value.length
+    shoppingItems.value = shoppingItems.value.filter(i => !i.checked || i.isStaple)
+    const removed = before - shoppingItems.value.length
+    if (removed > 0) {
+      await repository.saveShoppingList(shoppingItems.value)
+    }
+    return removed
   }
 
   async function toggleShoppingCheck(id: string): Promise<void> {
@@ -472,50 +788,150 @@ export const useKitchenStore = defineStore('kitchen', () => {
     }
   }
 
-  async function restockCheckedToFridge(): Promise<number> {
-    const checkedGoods = shoppingItems.value.filter(i => i.checked && !i.isStaple)
-    if (checkedGoods.length === 0) return 0
+  function buildShoppingShareText(): string {
+    if (groupedShopping.value.length === 0) return ''
+    const blocks: string[] = ['🛒【买菜采购清单】']
+    for (const [aisle, items] of groupedShopping.value) {
+      const unbought = items.filter(i => !i.checked)
+      if (unbought.length === 0) continue
+      const lines = unbought.map((i) => {
+        const src = i.sources.length > 0 ? `（${i.sources.join('/')}）` : ''
+        return `□ ${i.standardName} · ${i.displayAmount}${src}`
+      })
+      blocks.push(`【${aisle}】\n${lines.join('\n')}`)
+    }
+    return blocks.length > 1 ? blocks.join('\n\n') : '🛒 清单内待买项已全部购齐！'
+  }
 
-    for (const good of checkedGoods) {
+  // ==================== Tab 3: 轻量虚拟冰箱 ====================
+
+  async function restockCheckedToFridge(): Promise<{
+    stockedCount: number
+    skippedMiscCount: number
+  }> {
+    const checkedActive = shoppingItems.value.filter(i => i.checked && !i.isStaple)
+    if (checkedActive.length === 0) {
+      return { stockedCount: 0, skippedMiscCount: 0 }
+    }
+
+    let stockedCount = 0
+    let skippedMiscCount = 0
+
+    for (const good of checkedActive) {
+      if (good.nonStockable || isNonStockableMisc(good.standardName)) {
+        skippedMiscCount += 1
+        continue
+      }
+
       const norm = normalizeIngredient(good.standardName)
-      const expire = new Date()
-      expire.setDate(expire.getDate() + norm.defaultShelfDays)
-      const expireDate = expire.toISOString().slice(0, 10)
+      const zone = inferDefaultStorageZone(norm.standardName, good.category)
+      const exist = fridgeItems.value.find(f => f.standardName === norm.standardName)
 
-      const exist = fridgeItems.value.find(f => f.standardName === good.standardName)
       if (exist) {
-        exist.quantity += good.totalAmount || 1
-        exist.expireDate = expireDate
+        exist.urgent = false
+        exist.zone = exist.zone || zone
+        if (good.displayAmount && good.displayAmount !== '适量' && good.displayAmount !== '1份') {
+          exist.note = good.displayAmount
+        }
       } else {
         fridgeItems.value.unshift({
           id: `f-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          standardName: good.standardName,
-          category: good.category,
-          quantity: good.totalAmount || 1,
-          unit: good.unit || '份',
-          expireDate,
+          standardName: norm.standardName,
+          category: good.category || norm.category,
+          zone,
+          urgent: false,
+          note:
+            good.displayAmount && good.displayAmount !== '适量' && good.displayAmount !== '1份'
+              ? good.displayAmount
+              : undefined,
         })
       }
+      stockedCount += 1
     }
 
-    shoppingItems.value = shoppingItems.value.filter(i => !i.checked)
-    await repository.saveFridgeItems(fridgeItems.value)
-    await repository.saveShoppingList(shoppingItems.value)
-    return checkedGoods.length
+    shoppingItems.value = shoppingItems.value.filter(i => !i.checked || i.isStaple)
+    await Promise.all([
+      repository.saveFridgeItems(fridgeItems.value),
+      repository.saveShoppingList(shoppingItems.value),
+    ])
+    return { stockedCount, skippedMiscCount }
   }
 
-  async function addQuickFridgeItem(rawName: string, quantity = 1, unit = '份'): Promise<void> {
+  async function addQuickFridgeItem(
+    rawInput: string,
+    zoneOverride?: StorageZone,
+  ): Promise<FridgeItem | null> {
+    await ensureInitialized()
+    const trimmed = rawInput.trim()
+    if (!trimmed) return null
+
+    const splitMatch = trimmed.match(/^([^\s：:，,]+)(?:[\s：:，,]+(.+))?$/)
+    const rawName = splitMatch ? splitMatch[1].trim() : trimmed
+    const extraNote = splitMatch?.[2]?.trim() || undefined
+
     const norm = normalizeIngredient(rawName)
-    const expire = new Date()
-    expire.setDate(expire.getDate() + norm.defaultShelfDays)
-    fridgeItems.value.unshift({
-      id: `f-${Date.now()}`,
+    const zone = zoneOverride || inferDefaultStorageZone(norm.standardName, norm.category)
+
+    const existing = fridgeItems.value.find(f => f.standardName === norm.standardName)
+    if (existing) {
+      if (zoneOverride) existing.zone = zoneOverride
+      if (extraNote) existing.note = extraNote
+      await repository.saveFridgeItems(fridgeItems.value)
+      return existing
+    }
+
+    const created: FridgeItem = {
+      id: `f-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       standardName: norm.standardName,
       category: norm.category,
-      quantity,
-      unit,
-      expireDate: expire.toISOString().slice(0, 10),
-    })
+      zone,
+      urgent: false,
+      note: extraNote,
+    }
+    fridgeItems.value.unshift(created)
+    await repository.saveFridgeItems(fridgeItems.value)
+    return created
+  }
+
+  async function toggleQuickFridgeChip(
+    rawName: string,
+    zone: StorageZone,
+  ): Promise<'added' | 'removed'> {
+    await ensureInitialized()
+    const norm = normalizeIngredient(rawName)
+    const exist = fridgeItems.value.find(f => f.standardName === norm.standardName)
+    if (exist) {
+      fridgeItems.value = fridgeItems.value.filter(f => f.id !== exist.id)
+      await repository.saveFridgeItems(fridgeItems.value)
+      return 'removed'
+    }
+    await addQuickFridgeItem(norm.standardName, zone)
+    return 'added'
+  }
+
+  async function toggleFridgeUrgent(id: string): Promise<void> {
+    const item = fridgeItems.value.find(f => f.id === id)
+    if (!item) return
+    item.urgent = !item.urgent
+    await repository.saveFridgeItems(fridgeItems.value)
+  }
+
+  async function updateFridgeItemMeta(
+    id: string,
+    patch: { zone?: StorageZone; note?: string; urgent?: boolean },
+  ): Promise<void> {
+    const item = fridgeItems.value.find(f => f.id === id)
+    if (!item) return
+    if (patch.zone) item.zone = patch.zone
+    if (patch.note !== undefined) {
+      item.note = patch.note.trim() || undefined
+      // 用户改用轻量备注后，清除旧版数值字段避免展示混淆
+      if (item.note) {
+        item.quantity = undefined
+        item.unit = undefined
+      }
+    }
+    if (patch.urgent !== undefined) item.urgent = patch.urgent
     await repository.saveFridgeItems(fridgeItems.value)
   }
 
@@ -536,11 +952,21 @@ export const useKitchenStore = defineStore('kitchen', () => {
     activeEventTabooSummary,
     dinerNickname,
     fridgeItems,
+    fridgeNameSet,
+    fridgeByZone,
     shoppingItems,
+    activeShoppingItems,
+    stapleShoppingItems,
     pantryStaples,
     fridgeMatches,
     groupedShopping,
     ensureInitialized,
+    refreshEventsAndTaboos,
+    saveDinerName,
+    buildInvitePagePath,
+    buildH5InviteUrl,
+    enterSharedInvite,
+    mutateSharedEventOrder,
     syncOrderTabBadge,
     selectEvent,
     createEvent,
@@ -557,9 +983,20 @@ export const useKitchenStore = defineStore('kitchen', () => {
     removeDishFromEvent,
     buildEventShareText,
     rebuildShoppingFromEvent,
+    addManualShoppingItem,
+    addMissingIngredientsToShopping,
+    promoteStapleToBuy,
+    demoteToStaple,
+    updateShoppingItem,
+    removeShoppingItem,
+    clearCheckedShoppingItems,
     toggleShoppingCheck,
+    buildShoppingShareText,
     restockCheckedToFridge,
     addQuickFridgeItem,
+    toggleQuickFridgeChip,
+    toggleFridgeUrgent,
+    updateFridgeItemMeta,
     removeFridgeItem,
   }
 })

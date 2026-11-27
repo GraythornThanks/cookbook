@@ -66,6 +66,9 @@ importers:
         specifier: ^9.1.9
         version: 9.14.4(vue@3.5.46(typescript@5.6.3))
     devDependencies:
+      '@cloudbase/cli':
+        specifier: ^3.9.4
+        version: 3.9.4
       '@dcloudio/types':
         specifier: ^3.4.8
         version: 3.4.32
@@ -1346,6 +1349,10 @@ packages:
 
   '@bcoe/v8-coverage@0.2.3':
     resolution: {integrity: sha512-0hYQ8SB4Db5zvZB4axdMHGwEaQjkZzFjQiN9LVYvIFB2nSUHW9tYpxWriPrWDASIxiaXax83REcLxuSdnGPZtw==}
+
+  '@cloudbase/cli@3.9.4':
+    resolution: {integrity: sha512-FX+oyslhTz0qvDSN1fGnwForgbPbjUcM1DPcsXqTLFvQzLbr/rEU19IT9uTeJWwQq4S4GdRggWhrl+clAXQhNA==}
+    hasBin: true
 
   '@cronvel/get-pixels@3.4.1':
     resolution: {integrity: sha512-gB5C5nDIacLUdsMuW8YsM9SzK3vaFANe4J11CVXpovpy7bZUGrcJKmc6m/0gWG789pKr6XSZY2aEetjFvSRw5g==}
@@ -9172,6 +9179,8 @@ snapshots:
       '@babel/helper-validator-identifier': 7.29.7
 
   '@bcoe/v8-coverage@0.2.3': {}
+
+  '@cloudbase/cli@3.9.4': {}
 
   '@cronvel/get-pixels@3.4.1':
     dependencies:

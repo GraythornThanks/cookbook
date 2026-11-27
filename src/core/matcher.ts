@@ -14,17 +14,22 @@ export function matchRecipesByFridge(
   pantryStaples: string[],
   nowIsoDate = new Date().toISOString().slice(0, 10),
 ): RecipeMatchResult[] {
+  const isAvailable = (i: FridgeItem) => i.quantity === undefined || i.quantity > 0
+
   const availableSet = new Set<string>([
     ...pantryStaples,
-    ...fridgeItems.filter(i => i.quantity > 0).map(i => i.standardName),
+    ...fridgeItems.filter(isAvailable).map(i => i.standardName),
   ])
 
   const expiringSoonSet = new Set<string>(
     fridgeItems
       .filter((item) => {
+        if (!isAvailable(item)) return false
+        if (item.urgent) return true
+        if (!item.expireDate) return false
         const diffMs = new Date(item.expireDate).getTime() - new Date(nowIsoDate).getTime()
         const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24))
-        return item.quantity > 0 && diffDays <= 2
+        return diffDays <= 2
       })
       .map(i => i.standardName),
   )

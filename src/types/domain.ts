@@ -96,13 +96,22 @@ export interface MealEvent {
   createdAt?: string
 }
 
+export type StorageZone = '冷藏' | '冷冻' | '常温'
+
 export interface FridgeItem {
   id: string
   standardName: string
   category: AisleCategory
-  quantity: number
-  unit: string
-  expireDate: string
+  /** 轻量存放温区 */
+  zone?: StorageZone
+  /** 一键标记「临期优先吃」 */
+  urgent?: boolean
+  /** 选填轻量备注（如：半颗、已切块、2盒） */
+  note?: string
+  /** 兼容旧版数量与到期日字段（非必填） */
+  quantity?: number
+  unit?: string
+  expireDate?: string
 }
 
 export interface ShoppingItem {
@@ -114,6 +123,10 @@ export interface ShoppingItem {
   displayAmount: string
   sources: string[]
   isStaple: boolean
+  /** 手动添加或主动从常备料移入待买的条目（重新汇总菜单时保留） */
+  isManual?: boolean
+  /** 非食材日用杂项（如纸巾/保鲜膜/冰块），一键入库冰箱时自动略过 */
+  nonStockable?: boolean
   inFridgeHint?: string
   checked: boolean
 }

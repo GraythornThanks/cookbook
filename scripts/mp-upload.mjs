@@ -1,6 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ci from 'miniprogram-ci'
+import { loadLocalEnv } from './load-env.mjs'
+
+loadLocalEnv()
 
 const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf-8'))
 const appid = process.env.VITE_MP_APPID || ''
@@ -10,9 +13,9 @@ const privateKeyPath = resolve(
 )
 const projectPath = resolve(process.cwd(), 'dist/build/mp-weixin')
 
-if (!appid || !existsSync(privateKeyPath)) {
+if (!appid || appid === 'wx0000000000000000' || !existsSync(privateKeyPath)) {
   console.error(
-    '[mp:upload] 请先配置环境变量 VITE_MP_APPID 并将上传私钥放入 .secrets/private.<appid>.key',
+    `[mp:upload] 请先在 .env.local 中填写 VITE_MP_APPID，并将上传私钥放入 .secrets/private.<appid>.key`,
   )
   process.exit(1)
 }

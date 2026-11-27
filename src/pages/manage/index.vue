@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
+import { repository } from '@/adapters/repository'
 import { deviceAdapter } from '@/adapters/device'
 import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -12,10 +13,24 @@ const authStore = useAuthStore()
 const recipeStore = useRecipeStore()
 const kitchenStore = useKitchenStore()
 const tabooInput = ref('')
+const claimCodeInput = ref('')
+const isCloudOnline = repository.isCloudConnected
 
 onShow(async () => {
   await Promise.all([recipeStore.ensureLoaded(), authStore.initAuth()])
 })
+
+async function handleClaimOwner() {
+  if (!claimCodeInput.value.trim()) return
+  const res = await authStore.claimOwnerDevice(claimCodeInput.value)
+  if (res.ok) {
+    claimCodeInput.value = ''
+    await kitchenStore.refreshEventsAndTaboos()
+    uni.showToast({ title: '本设备已绑定为主理人！', icon: 'success' })
+  } else {
+    uni.showToast({ title: res.message || '绑定失败', icon: 'none' })
+  }
+}
 
 async function handleAddTaboo() {
   const ok = await authStore.addFriendTaboo(tabooInput.value)
@@ -60,6 +75,28 @@ async function exportRecipesJson() {
           @click="authStore.switchRole(r.value)"
         >
           {{ r.label }}
+        </view>
+      </view>
+
+      <!-- CloudBase 多端主理人设备互通认领 -->
+      <view v-if="isCloudOnline" class="mt-3 pt-3 border-t border-gray-100 text-xs">
+        <view v-if="authStore.isOwner && authStore.ownerClaimCode" class="text-muted">
+          云端已连接 · 多端主理人认领码：<text class="font-bold text-brand select-all">{{ authStore.ownerClaimCode }}</text>
+          （在手机小程序或电脑浏览器输入此码即可同为主理人）
+        </view>
+        <view v-else class="flex items-center gap-1.5">
+          <input
+            v-model="claimCodeInput"
+            placeholder="我是主理人：输入认领码绑定本设备"
+            class="flex-1 bg-gray-50 rounded-lg px-2.5 py-1.5 text-xs border border-gray-200"
+            @confirm="handleClaimOwner"
+          />
+          <text
+            class="bg-brand text-white px-3 py-1.5 rounded-lg font-semibold shrink-0"
+            @click="handleClaimOwner"
+          >
+            绑定主理人
+          </text>
         </view>
       </view>
     </view>
