@@ -4,6 +4,7 @@ import { onLoad, onShareAppMessage, onShow } from '@dcloudio/uni-app'
 import { deviceAdapter } from '@/adapters/device'
 import AppIcon from '@/components/AppIcon.vue'
 import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
+import { useDragSort } from '@/composables/useDragSort'
 import { normalizeIngredient } from '@/core/dict/ingredients'
 import { detectRecipeTabooConflicts, parseTabooRule } from '@/core/taboo'
 import { useAuthStore } from '@/stores/auth'
@@ -137,6 +138,19 @@ const orderedCards = computed(() => {
       conflicts,
     }
   })
+})
+
+const dishSort = useDragSort({
+  selector: '.dish-drag-item',
+  gap: 10,
+  defaultHeight: 84,
+  getList: () => orderedCards.value,
+  onSwap: (fromIdx, toIdx) => {
+    kitchenStore.swapOrderedDish(fromIdx, toIdx)
+  },
+  onDrop: async () => {
+    await kitchenStore.persistOrderedDishes()
+  },
 })
 
 const drawerRecipes = computed(() => {
@@ -841,9 +855,25 @@ function goRecipeDetail(recipeId: string) {
         <view
           v-for="(item, idx) in orderedCards"
           :key="item.recipeId"
-          class="bg-white rounded-2xl px-4 py-3.5 shadow-sm border border-gray-100"
+          class="dish-drag-item bg-white rounded-2xl px-4 py-3.5 shadow-sm border border-gray-100"
+          :style="dishSort.getItemStyle(idx)"
         >
-          <view class="flex items-start gap-3">
+          <view class="flex items-start gap-2.5">
+            <view
+              v-if="canEditDishes && orderedCards.length > 1"
+              class="drag-handle mt-0.5"
+              @touchstart="dishSort.onTouchStart(idx, $event)"
+              @touchmove.stop.prevent="dishSort.onTouchMove($event)"
+              @touchend="dishSort.onTouchEnd"
+              @touchcancel="dishSort.onTouchEnd"
+              @mousedown.prevent="dishSort.onMouseDown(idx, $event)"
+            >
+              <AppIcon
+                name="grip"
+                :size="20"
+                :color="dishSort.draggingIdx.value === idx ? '#e06d3b' : '#9ca3af'"
+              />
+            </view>
             <image
               v-if="item.recipe?.coverImage"
               :src="item.recipe.coverImage"
@@ -980,20 +1010,6 @@ function goRecipeDetail(recipeId: string) {
                 class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 text-sm border border-gray-200 h-10"
                 @confirm="saveDishInlineEdit(item.recipeId)"
               />
-              <view
-                v-if="idx > 0"
-                class="icon-btn icon-btn--sm icon-btn--muted"
-                @click="kitchenStore.moveOrderedDish(idx, -1)"
-              >
-                <AppIcon name="arrow-up" :size="16" color="#262322" />
-              </view>
-              <view
-                v-if="idx < orderedCards.length - 1"
-                class="icon-btn icon-btn--sm icon-btn--muted"
-                @click="kitchenStore.moveOrderedDish(idx, 1)"
-              >
-                <AppIcon name="arrow-down" :size="16" color="#262322" />
-              </view>
               <view
                 class="icon-btn icon-btn--brand"
                 @click="saveDishInlineEdit(item.recipeId)"
@@ -1267,5 +1283,23 @@ function goRecipeDetail(recipeId: string) {
 .drawer-sheet {
   height: 78vh;
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.drag-handle {
+  width: 32px;
+  height: 36px;
+  margin-left: -6px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.drag-handle:active {
+  background-color: #fff3ec;
+  cursor: grabbing;
 }
 </style>

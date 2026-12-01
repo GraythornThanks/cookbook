@@ -473,14 +473,32 @@ export const useKitchenStore = defineStore('kitchen', () => {
     await persistEvents()
   }
 
+  function swapOrderedDish(fromIdx: number, toIdx: number): void {
+    const evt = activeEvent.value
+    if (!evt || evt.status !== 'open') return
+    if (
+      fromIdx < 0
+      || toIdx < 0
+      || fromIdx >= evt.orderedDishes.length
+      || toIdx >= evt.orderedDishes.length
+    ) {
+      return
+    }
+    const temp = evt.orderedDishes[fromIdx]
+    evt.orderedDishes[fromIdx] = evt.orderedDishes[toIdx]
+    evt.orderedDishes[toIdx] = temp
+  }
+
+  async function persistOrderedDishes(): Promise<void> {
+    await persistEvents()
+  }
+
   async function moveOrderedDish(idx: number, delta: number): Promise<void> {
     const evt = activeEvent.value
     if (!evt || evt.status !== 'open') return
     const targetIdx = idx + delta
     if (targetIdx < 0 || targetIdx >= evt.orderedDishes.length) return
-    const temp = evt.orderedDishes[idx]
-    evt.orderedDishes[idx] = evt.orderedDishes[targetIdx]
-    evt.orderedDishes[targetIdx] = temp
+    swapOrderedDish(idx, targetIdx)
     await persistEvents()
   }
 
@@ -1039,6 +1057,8 @@ export const useKitchenStore = defineStore('kitchen', () => {
     quickToggleDishForOngoingEvent,
     adjustDishPortions,
     updateDishOrderInfo,
+    swapOrderedDish,
+    persistOrderedDishes,
     moveOrderedDish,
     removeDishFromEvent,
     buildEventShareText,

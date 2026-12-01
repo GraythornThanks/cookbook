@@ -11,6 +11,7 @@ export type IconName =
   | 'close'
   | 'edit'
   | 'trash'
+  | 'grip'
   | 'arrow-up'
   | 'arrow-down'
   | 'arrow-left'
@@ -76,6 +77,7 @@ const ICON_PATHS: Record<IconName, string> = {
   close: `<path d="M18 6 6 18M6 6l12 12"/>`,
   edit: `<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>`,
   trash: `<path d="M3 6h18"/><path d="M8 6V4a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 1 16 4v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>`,
+  grip: `<circle cx="9" cy="5.5" r="1.5" fill="CURRENT" stroke="none"/><circle cx="15" cy="5.5" r="1.5" fill="CURRENT" stroke="none"/><circle cx="9" cy="12" r="1.5" fill="CURRENT" stroke="none"/><circle cx="15" cy="12" r="1.5" fill="CURRENT" stroke="none"/><circle cx="9" cy="18.5" r="1.5" fill="CURRENT" stroke="none"/><circle cx="15" cy="18.5" r="1.5" fill="CURRENT" stroke="none"/>`,
   'arrow-up': `<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>`,
   'arrow-down': `<path d="M12 5v14"/><path d="m18 13-6 6-6-6"/>`,
   'arrow-left': `<path d="M19 12H5"/><path d="m11 18-6-6 6-6"/>`,

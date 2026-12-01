@@ -285,13 +285,29 @@ export const useRecipeStore = defineStore('recipe', () => {
     ])
   }
 
+  function swapManagedTag(fromIdx: number, toIdx: number): void {
+    if (
+      fromIdx < 0
+      || toIdx < 0
+      || fromIdx >= managedTags.value.length
+      || toIdx >= managedTags.value.length
+    ) {
+      return
+    }
+    const temp = managedTags.value[fromIdx]
+    managedTags.value[fromIdx] = managedTags.value[toIdx]
+    managedTags.value[toIdx] = temp
+  }
+
+  async function persistManagedTags(): Promise<void> {
+    await repository.saveTags(managedTags.value)
+  }
+
   async function moveManagedTag(idx: number, delta: number): Promise<void> {
     const target = idx + delta
     if (target < 0 || target >= managedTags.value.length) return
-    const temp = managedTags.value[idx]
-    managedTags.value[idx] = managedTags.value[target]
-    managedTags.value[target] = temp
-    await repository.saveTags(managedTags.value)
+    swapManagedTag(idx, target)
+    await persistManagedTags()
   }
 
   function pickRandomCombo(): Recipe[] {
@@ -325,6 +341,8 @@ export const useRecipeStore = defineStore('recipe', () => {
     addManagedTag,
     renameManagedTag,
     deleteManagedTag,
+    swapManagedTag,
+    persistManagedTags,
     moveManagedTag,
     pickRandomCombo,
   }

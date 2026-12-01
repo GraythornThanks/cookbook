@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import AppIcon from '@/components/AppIcon.vue'
 import StepFlowArrow from '@/components/StepFlowArrow.vue'
+import { useDragSort } from '@/composables/useDragSort'
 import { QUICK_BOTTLE_CONDIMENTS } from '@/core/dict/ingredients'
 import { deriveIngredientsFromBowls, extractTimerSeconds, parseRecipeText } from '@/core/parser'
 import { useRecipeStore } from '@/stores/recipe'
@@ -223,13 +224,29 @@ function removeBatchCard(bIdx: number) {
 
 const BATCH_NAME_PRESETS = ['主料', '配料', '香料', '调料', '可选'] as const
 
-function moveBatchCard(bIdx: number, delta: number) {
-  const target = bIdx + delta
-  if (target < 0 || target >= batchCards.value.length) return
-  const temp = batchCards.value[bIdx]
-  batchCards.value[bIdx] = batchCards.value[target]
-  batchCards.value[target] = temp
-}
+const batchSort = useDragSort({
+  selector: '.batch-drag-item',
+  gap: 14,
+  defaultHeight: 200,
+  getList: () => batchCards.value,
+  onSwap: (fromIdx, toIdx) => {
+    const temp = batchCards.value[fromIdx]
+    batchCards.value[fromIdx] = batchCards.value[toIdx]
+    batchCards.value[toIdx] = temp
+  },
+})
+
+const stepSort = useDragSort({
+  selector: '.step-drag-item',
+  gap: 14,
+  defaultHeight: 190,
+  getList: () => stepCards.value,
+  onSwap: (fromIdx, toIdx) => {
+    const temp = stepCards.value[fromIdx]
+    stepCards.value[fromIdx] = stepCards.value[toIdx]
+    stepCards.value[toIdx] = temp
+  },
+})
 
 function selectBatchNamePreset(batch: BatchCardDraft, preset: string) {
   if (batch.name === preset) {
@@ -286,14 +303,6 @@ function removeStepCard(idx: number) {
     return
   }
   stepCards.value.splice(idx, 1)
-}
-
-function moveStepCard(idx: number, delta: number) {
-  const target = idx + delta
-  if (target < 0 || target >= stepCards.value.length) return
-  const temp = stepCards.value[idx]
-  stepCards.value[idx] = stepCards.value[target]
-  stepCards.value[target] = temp
 }
 
 function autoDetectStepTimer(card: StepCardDraft) {
@@ -527,9 +536,25 @@ async function saveRecipeForm() {
       <view
         v-for="(batch, bIdx) in batchCards"
         :key="batch.uid"
-        class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100"
+        class="batch-drag-item bg-white rounded-2xl p-4 shadow-sm border border-gray-100"
+        :style="batchSort.getItemStyle(bIdx)"
       >
         <view class="flex items-center gap-2 mb-3">
+          <view
+            v-if="batchCards.length > 1"
+            class="drag-handle"
+            @touchstart="batchSort.onTouchStart(bIdx, $event)"
+            @touchmove.stop.prevent="batchSort.onTouchMove($event)"
+            @touchend="batchSort.onTouchEnd"
+            @touchcancel="batchSort.onTouchEnd"
+            @mousedown.prevent="batchSort.onMouseDown(bIdx, $event)"
+          >
+            <AppIcon
+              name="grip"
+              :size="20"
+              :color="batchSort.draggingIdx.value === bIdx ? '#e06d3b' : '#9ca3af'"
+            />
+          </view>
           <text class="bg-brandLight text-brand text-sm font-bold px-2.5 py-1.5 rounded-xl whitespace-nowrap shrink-0">
             #{{ bIdx + 1 }}
           </text>
@@ -538,27 +563,11 @@ async function saveRecipeForm() {
             placeholder="分组名（选填）"
             class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 py-2 text-sm border border-gray-200 h-10"
           />
-          <view class="flex items-center gap-1.5 shrink-0">
-            <view
-              v-if="bIdx > 0"
-              class="icon-btn icon-btn--sm icon-btn--muted"
-              @click="moveBatchCard(bIdx, -1)"
-            >
-              <AppIcon name="arrow-up" :size="16" color="#262322" />
-            </view>
-            <view
-              v-if="bIdx < batchCards.length - 1"
-              class="icon-btn icon-btn--sm icon-btn--muted"
-              @click="moveBatchCard(bIdx, 1)"
-            >
-              <AppIcon name="arrow-down" :size="16" color="#262322" />
-            </view>
-            <view
-              class="icon-btn icon-btn--sm icon-btn--danger"
-              @click="removeBatchCard(bIdx)"
-            >
-              <AppIcon name="trash" :size="16" color="#ef4444" />
-            </view>
+          <view
+            class="icon-btn icon-btn--sm icon-btn--danger shrink-0"
+            @click="removeBatchCard(bIdx)"
+          >
+            <AppIcon name="trash" :size="16" color="#ef4444" />
           </view>
         </view>
 
@@ -663,12 +672,28 @@ async function saveRecipeForm() {
       <view
         v-for="(card, idx) in stepCards"
         :key="card.uid"
-        class="relative bg-white rounded-2xl p-4 shadow-sm border border-gray-100"
+        class="step-drag-item relative bg-white rounded-2xl p-4 shadow-sm border border-gray-100"
+        :style="stepSort.getItemStyle(idx)"
       >
         <StepFlowArrow v-if="idx > 0" :offset-x="40" />
 
         <view class="flex items-center justify-between mb-3">
           <view class="flex items-center gap-2">
+            <view
+              v-if="stepCards.length > 1"
+              class="drag-handle"
+              @touchstart="stepSort.onTouchStart(idx, $event)"
+              @touchmove.stop.prevent="stepSort.onTouchMove($event)"
+              @touchend="stepSort.onTouchEnd"
+              @touchcancel="stepSort.onTouchEnd"
+              @mousedown.prevent="stepSort.onMouseDown(idx, $event)"
+            >
+              <AppIcon
+                name="grip"
+                :size="20"
+                :color="stepSort.draggingIdx.value === idx ? '#e06d3b' : '#9ca3af'"
+              />
+            </view>
             <text class="w-7 h-7 bg-brand text-white text-sm font-bold rounded-full flex items-center justify-center">
               {{ idx + 1 }}
             </text>
@@ -680,27 +705,11 @@ async function saveRecipeForm() {
             </text>
           </view>
 
-          <view class="flex items-center gap-1.5">
-            <view
-              v-if="idx > 0"
-              class="icon-btn icon-btn--sm icon-btn--muted"
-              @click="moveStepCard(idx, -1)"
-            >
-              <AppIcon name="arrow-up" :size="16" color="#262322" />
-            </view>
-            <view
-              v-if="idx < stepCards.length - 1"
-              class="icon-btn icon-btn--sm icon-btn--muted"
-              @click="moveStepCard(idx, 1)"
-            >
-              <AppIcon name="arrow-down" :size="16" color="#262322" />
-            </view>
-            <view
-              class="icon-btn icon-btn--sm icon-btn--danger"
-              @click="removeStepCard(idx)"
-            >
-              <AppIcon name="trash" :size="16" color="#ef4444" />
-            </view>
+          <view
+            class="icon-btn icon-btn--sm icon-btn--danger shrink-0"
+            @click="removeStepCard(idx)"
+          >
+            <AppIcon name="trash" :size="16" color="#ef4444" />
           </view>
         </view>
 
@@ -777,5 +786,23 @@ async function saveRecipeForm() {
 <style scoped>
 .save-bar {
   padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+.drag-handle {
+  width: 34px;
+  height: 34px;
+  margin-left: -4px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.drag-handle:active {
+  background-color: #fff3ec;
+  cursor: grabbing;
 }
 </style>

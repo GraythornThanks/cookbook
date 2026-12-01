@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import AppIcon from '@/components/AppIcon.vue'
+import { useDragSort } from '@/composables/useDragSort'
 import { INGREDIENT_EMOJI_PALETTE } from '@/core/seed/demoRecipes'
 import { useRecipeStore } from '@/stores/recipe'
 
@@ -11,6 +12,19 @@ const selectedEmoji = ref('🐷')
 const newTagLabel = ref('')
 const renamingTag = ref('')
 const renameDraft = ref('')
+
+const tagSort = useDragSort({
+  selector: '.tag-drag-item',
+  gap: 12,
+  defaultHeight: 62,
+  getList: () => recipeStore.managedTags,
+  onSwap: (fromIdx, toIdx) => {
+    recipeStore.swapManagedTag(fromIdx, toIdx)
+  },
+  onDrop: async () => {
+    await recipeStore.persistManagedTags()
+  },
+})
 
 onShow(async () => {
   await recipeStore.ensureLoaded()
@@ -117,12 +131,19 @@ function handleDeleteTag(tag: string) {
       </view>
     </view>
 
-    <!-- 已有食材标签列表（纯图标排序/编辑/删除） -->
+    <!-- 已有食材标签列表（按住左侧手柄拖动排序 + 编辑 / 删除） -->
     <view class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
       <view class="flex items-center justify-between mb-3.5">
         <text class="text-base font-bold text-ink">
           全部标签（{{ recipeStore.managedTags.length }}）
         </text>
+        <view
+          v-if="recipeStore.managedTags.length > 1"
+          class="flex items-center gap-1 text-sm text-muted"
+        >
+          <AppIcon name="grip" :size="16" color="#9ca3af" />
+          <text>按住拖动排序</text>
+        </view>
       </view>
 
       <view
@@ -136,7 +157,8 @@ function handleDeleteTag(tag: string) {
         <view
           v-for="(tag, idx) in recipeStore.managedTags"
           :key="tag"
-          class="bg-gray-50 rounded-2xl px-3.5 py-3 border border-gray-100"
+          class="tag-drag-item bg-gray-50 rounded-2xl px-3 py-3 border border-gray-100"
+          :style="tagSort.getItemStyle(idx)"
         >
           <!-- 重命名内联编辑态 -->
           <view v-if="renamingTag === tag" class="flex items-center gap-2">
@@ -160,30 +182,31 @@ function handleDeleteTag(tag: string) {
             </view>
           </view>
 
-          <!-- 常规展示态 -->
+          <!-- 常规展示态：左侧拖动握把 + 标签名 + 右侧编辑/删除 -->
           <view v-else class="flex items-center justify-between gap-2">
-            <view class="flex items-center gap-2.5 min-w-0">
+            <view class="flex items-center gap-2 min-w-0 flex-1">
+              <view
+                v-if="recipeStore.managedTags.length > 1"
+                class="drag-handle"
+                @touchstart="tagSort.onTouchStart(idx, $event)"
+                @touchmove.stop.prevent="tagSort.onTouchMove($event)"
+                @touchend="tagSort.onTouchEnd"
+                @touchcancel="tagSort.onTouchEnd"
+                @mousedown.prevent="tagSort.onMouseDown(idx, $event)"
+              >
+                <AppIcon
+                  name="grip"
+                  :size="20"
+                  :color="tagSort.draggingIdx.value === idx ? '#e06d3b' : '#9ca3af'"
+                />
+              </view>
               <text class="text-base font-bold text-ink truncate">{{ tag }}</text>
               <text class="text-sm bg-white text-muted px-2.5 py-0.5 rounded-full border border-gray-200 shrink-0">
                 {{ recipeStore.getRecipeCountByTag(tag) }}
               </text>
             </view>
 
-            <view class="flex items-center gap-1.5 shrink-0">
-              <view
-                v-if="idx > 0"
-                class="icon-btn icon-btn--sm icon-btn--ghost"
-                @click="recipeStore.moveManagedTag(idx, -1)"
-              >
-                <AppIcon name="arrow-up" :size="16" color="#262322" />
-              </view>
-              <view
-                v-if="idx < recipeStore.managedTags.length - 1"
-                class="icon-btn icon-btn--sm icon-btn--ghost"
-                @click="recipeStore.moveManagedTag(idx, 1)"
-              >
-                <AppIcon name="arrow-down" :size="16" color="#262322" />
-              </view>
+            <view class="flex items-center gap-2 shrink-0">
               <view
                 class="icon-btn icon-btn--sm icon-btn--soft"
                 @click="startRename(tag)"
@@ -203,3 +226,23 @@ function handleDeleteTag(tag: string) {
     </view>
   </view>
 </template>
+
+<style scoped>
+.drag-handle {
+  width: 36px;
+  height: 36px;
+  margin-left: -4px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.drag-handle:active {
+  background-color: #fff3ec;
+  cursor: grabbing;
+}
+</style>
