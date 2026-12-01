@@ -554,7 +554,7 @@ class HybridKitchenRepository implements KitchenRepository {
       if (typeof cloudPull.hideDemoRecipes === 'boolean') {
         writeLocal(STORAGE_KEYS.HIDE_DEMOS, cloudPull.hideDemoRecipes)
       }
-      if (Array.isArray(cloudPull.tags) && cloudPull.tags.length > 0) {
+      if (Array.isArray(cloudPull.tags)) {
         writeLocal(STORAGE_KEYS.TAGS, cloudPull.tags)
       }
       if (Array.isArray(cloudPull.friendTaboos)) {

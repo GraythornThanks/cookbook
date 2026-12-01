@@ -132,8 +132,8 @@ export const useRecipeStore = defineStore('recipe', () => {
   }
 
   async function reloadFromStorage(): Promise<void> {
-    const [loadedRecipes, loadedTags, savedHideDemos] = await Promise.all([
-      repository.listRecipes(),
+    const loadedRecipes = await repository.listRecipes()
+    const [loadedTags, savedHideDemos] = await Promise.all([
       repository.listTags(),
       repository.getHideDemoRecipes(),
     ])
