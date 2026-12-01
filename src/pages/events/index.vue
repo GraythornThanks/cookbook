@@ -630,6 +630,13 @@ function goRecipeDetail(recipeId: string) {
               <AppIcon name="restore" :size="17" color="#262322" />
             </view>
           </template>
+          <view
+            v-if="authStore.canUseWorkspace"
+            class="icon-btn icon-btn--sm icon-btn--danger"
+            @click="confirmDeleteCurrentEvent"
+          >
+            <AppIcon name="trash" :size="17" color="#ef4444" />
+          </view>
         </view>
       </view>
 
@@ -671,27 +678,18 @@ function goRecipeDetail(recipeId: string) {
             </text>
           </view>
         </view>
-        <view class="flex items-center justify-between pt-1">
+        <view class="flex items-center justify-end gap-2 pt-1">
           <view
-            v-if="authStore.canUseWorkspace"
-            class="icon-btn icon-btn--sm icon-btn--danger"
-            @click="confirmDeleteCurrentEvent"
+            class="icon-btn icon-btn--sm icon-btn--ghost"
+            @click="showEditMetaPanel = false"
           >
-            <AppIcon name="trash" :size="17" color="#ef4444" />
+            <AppIcon name="close" :size="17" color="#7a736e" />
           </view>
-          <view class="flex items-center gap-2 ml-auto">
-            <view
-              class="icon-btn icon-btn--sm icon-btn--ghost"
-              @click="showEditMetaPanel = false"
-            >
-              <AppIcon name="close" :size="17" color="#7a736e" />
-            </view>
-            <view
-              class="icon-btn icon-btn--sm icon-btn--brand"
-              @click="saveEventMeta"
-            >
-              <AppIcon name="check" :size="18" color="#ffffff" :stroke-width="2.4" />
-            </view>
+          <view
+            class="icon-btn icon-btn--sm icon-btn--brand"
+            @click="saveEventMeta"
+          >
+            <AppIcon name="check" :size="18" color="#ffffff" :stroke-width="2.4" />
           </view>
         </view>
       </view>

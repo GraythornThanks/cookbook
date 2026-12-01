@@ -54,9 +54,15 @@ const stepCards = ref<StepCardDraft[]>([
 
 const showPasteDrawer = ref(false)
 const rawMemo = ref('')
+const showTagDropdown = ref(false)
 
 const selectableTags = computed(() => {
-  const merged = [...recipeStore.allIngredientTags]
+  const merged = [...recipeStore.managedTags]
+  for (const r of recipeStore.recipes) {
+    for (const t of r.tags) {
+      if (!merged.includes(t)) merged.push(t)
+    }
+  }
   for (const t of selectedTags.value) {
     if (!merged.includes(t)) merged.push(t)
   }
@@ -450,39 +456,110 @@ async function saveRecipeForm(asDraft = false) {
         </view>
       </view>
 
-      <!-- 食材标签 -->
-      <view>
-        <view class="flex items-center justify-between mb-2">
-          <text class="text-sm font-semibold text-muted">分类标签</text>
-          <view class="icon-btn icon-btn--sm icon-btn--soft" @click="goTagManager">
-            <AppIcon name="sliders" :size="16" color="#e06d3b" />
+      <!-- 分类标签：整合为可展开的多选下拉框 -->
+      <view class="relative">
+        <view
+          class="tag-dropdown-trigger rounded-2xl px-3.5 py-2.5 border flex items-center justify-between gap-2"
+          :class="
+            showTagDropdown
+              ? 'bg-white border-brand shadow-sm'
+              : 'bg-gray-50 border-gray-200'
+          "
+          @click="showTagDropdown = !showTagDropdown"
+        >
+          <view class="flex-1 min-w-0 flex items-center flex-wrap gap-1.5">
+            <template v-if="selectedTags.length > 0">
+              <view
+                v-for="tag in selectedTags"
+                :key="tag"
+                class="bg-brandLight text-brand px-2.5 py-1 rounded-full text-sm font-medium inline-flex items-center gap-1"
+                @click.stop="toggleTag(tag)"
+              >
+                <text>{{ tag }}</text>
+                <AppIcon name="close" :size="13" color="#e06d3b" />
+              </view>
+            </template>
+            <text v-else class="text-sm text-muted py-0.5">
+              分类标签（点击下拉多选）
+            </text>
+          </view>
+
+          <view class="flex items-center gap-1.5 shrink-0">
+            <text
+              v-if="selectedTags.length > 0"
+              class="text-xs bg-brand text-white px-2 py-0.5 rounded-full font-bold"
+            >
+              {{ selectedTags.length }}
+            </text>
+            <AppIcon
+              :name="showTagDropdown ? 'chevron-up' : 'chevron-down'"
+              :size="18"
+              :color="showTagDropdown ? '#e06d3b' : '#7a736e'"
+            />
           </view>
         </view>
 
-        <view v-if="selectableTags.length > 0" class="flex flex-wrap gap-2">
-          <text
-            v-for="tag in selectableTags"
-            :key="tag"
-            class="px-3 py-1 rounded-full text-sm font-medium"
-            :class="
-              selectedTags.includes(tag) ? 'bg-brand text-white' : 'bg-gray-100 text-muted'
-            "
-            @click="toggleTag(tag)"
-          >
-            {{ tag }}
-          </text>
-        </view>
+        <!-- 下拉展开面板：双列勾选多选 + 底部快捷新建与标签管理 -->
+        <view
+          v-if="showTagDropdown"
+          class="mt-2 bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden"
+        >
+          <scroll-view scroll-y class="tag-dropdown-scroll">
+            <view
+              v-if="selectableTags.length > 0"
+              class="grid grid-cols-2 gap-2 p-3"
+            >
+              <view
+                v-for="tag in selectableTags"
+                :key="tag"
+                class="px-3 py-2.5 rounded-xl border flex items-center gap-2.5"
+                :class="
+                  selectedTags.includes(tag)
+                    ? 'bg-brandLight border-brand/40 text-brand font-semibold'
+                    : 'bg-gray-50 border-gray-100 text-ink'
+                "
+                @click="toggleTag(tag)"
+              >
+                <view
+                  class="tag-check-box shrink-0"
+                  :class="{ 'is-checked': selectedTags.includes(tag) }"
+                >
+                  <AppIcon
+                    v-if="selectedTags.includes(tag)"
+                    name="check"
+                    :size="13"
+                    color="#ffffff"
+                    :stroke-width="2.8"
+                  />
+                </view>
+                <text class="text-sm truncate">{{ tag }}</text>
+              </view>
+            </view>
+            <view v-else class="py-5 text-center text-sm text-muted">
+              暂无标签，可在下方直接新建
+            </view>
+          </scroll-view>
 
-        <view class="flex items-center gap-2 mt-3">
-          <input
-            v-model="quickTagInput"
-            placeholder="新建标签（如：🦆 鸭肉）"
-            class="flex-1 bg-gray-50 rounded-2xl px-3.5 py-2 text-sm border border-gray-200 h-10"
-            maxlength="16"
-            @confirm="addQuickTag"
-          />
-          <view class="icon-btn icon-btn--muted" @click="addQuickTag">
-            <AppIcon name="plus" :size="20" color="#262322" />
+          <view class="p-2.5 bg-gray-50 border-t border-gray-100 flex items-center gap-2">
+            <input
+              v-model="quickTagInput"
+              placeholder="新建标签（如：🦆 鸭肉）"
+              class="flex-1 min-w-0 bg-white rounded-xl px-3 text-sm border border-gray-200 h-10"
+              maxlength="16"
+              @confirm="addQuickTag"
+            />
+            <view class="icon-btn icon-btn--sm icon-btn--soft shrink-0" @click="addQuickTag">
+              <AppIcon name="plus" :size="18" color="#e06d3b" :stroke-width="2.4" />
+            </view>
+            <view class="icon-btn icon-btn--sm icon-btn--muted shrink-0" @click="goTagManager">
+              <AppIcon name="sliders" :size="17" color="#262322" />
+            </view>
+            <view
+              class="icon-btn icon-btn--sm icon-btn--brand shrink-0"
+              @click="showTagDropdown = false"
+            >
+              <AppIcon name="check" :size="18" color="#ffffff" :stroke-width="2.4" />
+            </view>
           </view>
         </view>
       </view>
@@ -751,5 +828,30 @@ async function saveRecipeForm(asDraft = false) {
 .drag-handle:active {
   background-color: #fff3ec;
   cursor: grabbing;
+}
+
+.tag-dropdown-trigger {
+  min-height: 46px;
+}
+
+.tag-dropdown-scroll {
+  max-height: 236px;
+}
+
+.tag-check-box {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.6px solid #c4bcb3;
+  background-color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.tag-check-box.is-checked {
+  background-color: #e06d3b;
+  border-color: #e06d3b;
 }
 </style>
