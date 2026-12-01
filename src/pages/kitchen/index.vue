@@ -45,7 +45,7 @@ const fridgeEditDraft = reactive({
 onShow(async () => {
   await authStore.initAuth()
   if (authStore.enforceFriendOrderingOnly()) return
-  if (!authStore.isOwner) return
+  if (!authStore.canUseWorkspace) return
   await Promise.all([kitchenStore.ensureInitialized(), timerStore.initTimers()])
   kitchenStore.syncOrderTabBadge()
 })
@@ -228,8 +228,8 @@ function goEventsTab() {
 </script>
 
 <template>
-  <!-- 非主理人严格隐藏私人冰箱库存与买菜清单 -->
-  <view v-if="!authStore.isOwner" class="p-5">
+  <!-- 受邀群友严格隔离私人冰箱库存与买菜清单 -->
+  <view v-if="!authStore.canUseWorkspace" class="p-5">
     <view class="bg-white rounded-2xl p-6 text-center shadow-sm border border-gray-100">
       <view class="text-base font-bold text-ink mb-2">私人冰箱库存与采购清单</view>
       <view class="text-xs text-muted mb-4 leading-relaxed">

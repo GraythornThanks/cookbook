@@ -23,6 +23,7 @@ const timerStore = useTimerStore()
 const isCloudOnline = repository.isCloudConnected
 
 const loginCodeInput = ref('')
+const showGuestBindBox = ref(false)
 const showPasscodeEdit = ref(false)
 const newPasscodeInput = ref('')
 
@@ -36,7 +37,7 @@ const onlyExportPrivate = ref(false)
 onShow(async () => {
   await authStore.initAuth()
   if (authStore.enforceFriendOrderingOnly()) return
-  if (!authStore.isOwner) return
+  if (!authStore.canUseWorkspace) return
   await Promise.all([
     recipeStore.ensureLoaded(),
     kitchenStore.ensureInitialized(),
@@ -245,35 +246,22 @@ function confirmReplaceImport() {
 </script>
 
 <template>
-  <!-- 未登录设备：仅展示干净的「厨房主理人登录」入口，绝不泄露任何厨房配置或私人数据 -->
-  <view v-if="!authStore.isOwner" class="p-5">
-    <view class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 flex flex-col gap-3">
-      <view class="text-base font-bold text-ink">厨房主理人登录</view>
-      <view class="text-xs text-muted leading-relaxed">
-        输入你的专属主理人登录口令，即可在本设备管理私房菜谱、发起微信群聚餐点菜并同步冰箱与采购清单。
-      </view>
-      <input
-        v-model="loginCodeInput"
-        password
-        placeholder="请输入主理人登录口令"
-        class="bg-gray-50 rounded-xl px-3 py-2 text-sm border border-gray-200"
-        @confirm="handleOwnerLogin"
-      />
-      <view
-        class="bg-brand text-white text-center py-2.5 rounded-xl text-xs font-bold shadow-sm"
-        @click="handleOwnerLogin"
-      >
-        登录我的私房厨房
-      </view>
+  <!-- 受邀好友固定在独立点菜页，不暴露管理工作台 -->
+  <view v-if="!authStore.canUseWorkspace" class="p-5">
+    <view class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 text-center text-xs text-muted">
+      正在进入聚餐点菜页...
     </view>
   </view>
 
-  <!-- 已登录主理人本人专属后台 -->
+  <!-- 厨房管理与偏好设置工作台（主理人云端互通 / 访客本机离线模式） -->
   <view v-else class="page-wrap px-3 py-2.5 flex flex-col gap-2.5">
     <GlobalTimerBar />
 
-    <!-- 卡片 1：主理人身份、登录口令与云同步 -->
-    <view class="bg-white rounded-xl p-3.5 shadow-sm border border-gray-100 flex flex-col gap-2">
+    <!-- 卡片 1A：主理人身份、登录口令与云同步 -->
+    <view
+      v-if="authStore.isOwner"
+      class="bg-white rounded-xl p-3.5 shadow-sm border border-gray-100 flex flex-col gap-2"
+    >
       <view class="flex items-center justify-between gap-2">
         <view class="flex items-center gap-2 min-w-0">
           <text class="text-sm font-bold text-ink">厨房主理人（已登录）</text>
@@ -333,6 +321,45 @@ function confirmReplaceImport() {
           @click="handleSaveNewPasscode"
         >
           保存
+        </text>
+      </view>
+    </view>
+
+    <!-- 卡片 1B：本机离线菜本模式（支持按需展开口令连接已有私房厨房） -->
+    <view
+      v-else
+      class="bg-white rounded-xl p-3.5 shadow-sm border border-gray-100 flex flex-col gap-2"
+    >
+      <view class="flex items-center justify-between gap-2">
+        <view class="flex items-center gap-2 min-w-0">
+          <text class="text-sm font-bold text-ink">存储模式</text>
+          <text class="text-xs px-2 py-0.2 rounded-full font-semibold bg-gray-100 text-muted shrink-0">
+            本机离线保存
+          </text>
+        </view>
+        <text
+          class="text-xs text-brand font-semibold shrink-0"
+          @click="showGuestBindBox = !showGuestBindBox"
+        >
+          {{ showGuestBindBox ? '收起 ▲' : '同步已有云端菜本 ▾' }}
+        </text>
+      </view>
+      <view class="text-xs text-muted leading-snug">
+        当前食谱、备菜计划与采购清单自动保存在本机。若你已在其他设备创建私房厨房，可输入同步口令跨设备互通。
+      </view>
+      <view v-if="showGuestBindBox" class="flex items-center gap-1.5 pt-1">
+        <input
+          v-model="loginCodeInput"
+          password
+          placeholder="输入主理人同步口令"
+          class="flex-1 min-w-0 bg-gray-50 rounded-lg px-2.5 py-1.5 text-xs border border-gray-200"
+          @confirm="handleOwnerLogin"
+        />
+        <text
+          class="bg-brand text-white px-3 py-1.5 rounded-lg text-xs font-bold shrink-0"
+          @click="handleOwnerLogin"
+        >
+          连接
         </text>
       </view>
     </view>

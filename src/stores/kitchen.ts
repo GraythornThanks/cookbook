@@ -194,10 +194,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
     syncOrderTabBadge()
   }
 
-  async function ensureInitialized(): Promise<void> {
-    bindCrossTabSyncIfH5()
-    if (initialized.value) return
-    await Promise.all([recipeStore.ensureLoaded(), authStore.initAuth()])
+  async function loadAllKitchenState(): Promise<void> {
     const [loadedEvents, savedActiveId, loadedFridge, loadedShopping, loadedStaples] =
       await Promise.all([
         repository.listEvents(),
@@ -217,6 +214,19 @@ export const useKitchenStore = defineStore('kitchen', () => {
     dinerNickname.value = repository.getDinerNickname()
     initialized.value = true
     syncOrderTabBadge()
+  }
+
+  authStore.onRoleChanged(async () => {
+    if (initialized.value) {
+      await loadAllKitchenState()
+    }
+  })
+
+  async function ensureInitialized(): Promise<void> {
+    bindCrossTabSyncIfH5()
+    if (initialized.value) return
+    await Promise.all([recipeStore.ensureLoaded(), authStore.initAuth()])
+    await loadAllKitchenState()
   }
 
   async function selectEvent(eventId: string): Promise<void> {
@@ -513,7 +523,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
       if (payload.role) authStore.role = payload.role
       if (payload.inviteToken) authStore.inviteToken = payload.inviteToken
       if (payload.friendTaboos) authStore.friendTaboos = payload.friendTaboos
-      if (payload.recipes && payload.recipes.length > 0) {
+      if (payload.recipes) {
         recipeStore.recipes = payload.recipes
       }
       if (payload.tags && payload.tags.length > 0) {
@@ -525,7 +535,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
       if (typeof payload.hideDemoRecipes === 'boolean') {
         recipeStore.hideDemoRecipes = payload.hideDemoRecipes
       }
-      if (payload.events && payload.events.length > 0) {
+      if (payload.events) {
         events.value = payload.events
       }
       if (payload.event) {

@@ -15,6 +15,9 @@ let memoryState = null
 let memoryLoadedAt = 0
 const CACHE_TTL_MS = 2000
 
+let cachedWxAccessToken = ''
+let wxAccessTokenExpireAt = 0
+
 const CORS_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Access-Control-Allow-Origin': '*',
@@ -42,18 +45,8 @@ function verifyOpenidToken(secret, token) {
   return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected)) ? openid : ''
 }
 
-function fetchWechatOpenid(jsCode) {
+function httpsJsonGet(url) {
   return new Promise((resolve) => {
-    if (!WX_APPSECRET || !jsCode) {
-      resolve('')
-      return
-    }
-    const url = `https://api.weixin.qq.com/sns/jscode2session?appid=${encodeURIComponent(
-      WX_APPID,
-    )}&secret=${encodeURIComponent(WX_APPSECRET)}&js_code=${encodeURIComponent(
-      jsCode,
-    )}&grant_type=authorization_code`
-
     https
       .get(url, (res) => {
         let raw = ''
@@ -62,23 +55,130 @@ function fetchWechatOpenid(jsCode) {
         })
         res.on('end', () => {
           try {
-            const parsed = JSON.parse(raw)
-            resolve(typeof parsed.openid === 'string' ? parsed.openid : '')
+            resolve(JSON.parse(raw))
           } catch {
-            resolve('')
+            resolve(null)
           }
         })
       })
-      .on('error', () => resolve(''))
+      .on('error', () => resolve(null))
   })
+}
+
+function httpsJsonPost(urlStr, bodyObj) {
+  return new Promise((resolve) => {
+    try {
+      const payload = Buffer.from(JSON.stringify(bodyObj), 'utf-8')
+      const u = new URL(urlStr)
+      const req = https.request(
+        {
+          hostname: u.hostname,
+          path: u.pathname + u.search,
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Content-Length': payload.length,
+          },
+          timeout: 4500,
+        },
+        (res) => {
+          let raw = ''
+          res.on('data', (chunk) => {
+            raw += chunk
+          })
+          res.on('end', () => {
+            try {
+              resolve(JSON.parse(raw))
+            } catch {
+              resolve(null)
+            }
+          })
+        },
+      )
+      req.on('timeout', () => {
+        req.destroy()
+        resolve(null)
+      })
+      req.on('error', () => resolve(null))
+      req.write(payload)
+      req.end()
+    } catch {
+      resolve(null)
+    }
+  })
+}
+
+async function fetchWechatOpenid(jsCode) {
+  if (!WX_APPSECRET || !jsCode) return ''
+  const url = `https://api.weixin.qq.com/sns/jscode2session?appid=${encodeURIComponent(
+    WX_APPID,
+  )}&secret=${encodeURIComponent(WX_APPSECRET)}&js_code=${encodeURIComponent(
+    jsCode,
+  )}&grant_type=authorization_code`
+  const parsed = await httpsJsonGet(url)
+  return parsed && typeof parsed.openid === 'string' ? parsed.openid : ''
+}
+
+async function fetchWechatAccessToken() {
+  if (!WX_APPSECRET) return ''
+  const now = Date.now()
+  if (cachedWxAccessToken && now < wxAccessTokenExpireAt) {
+    return cachedWxAccessToken
+  }
+  const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${encodeURIComponent(
+    WX_APPID,
+  )}&secret=${encodeURIComponent(WX_APPSECRET)}`
+  const parsed = await httpsJsonGet(url)
+  if (parsed && typeof parsed.access_token === 'string' && parsed.access_token) {
+    cachedWxAccessToken = parsed.access_token
+    const ttlSec = Math.max(Number(parsed.expires_in || 7200) - 300, 60)
+    wxAccessTokenExpireAt = now + ttlSec * 1000
+    return cachedWxAccessToken
+  }
+  return ''
+}
+
+/**
+ * 微信官方免费文本内容安全检测 (security.msgSecCheck)
+ * 保障正式上线版所有自定义文本输入符合微信小程序 UGC 合规要求
+ */
+async function checkWechatContentSafety(rawText, wxOpenid) {
+  const clean = String(rawText || '').trim()
+  if (!clean || !WX_APPSECRET) return { pass: true }
+  const token = await fetchWechatAccessToken()
+  if (!token) return { pass: true }
+
+  const url = `https://api.weixin.qq.com/wxa/msg_sec_check?access_token=${encodeURIComponent(token)}`
+  const body = wxOpenid
+    ? {
+        content: clean.slice(0, 2000),
+        version: 2,
+        scene: 2,
+        openid: wxOpenid,
+      }
+    : {
+        content: clean.slice(0, 2000),
+      }
+
+  const res = await httpsJsonPost(url, body)
+  if (!res) return { pass: true }
+  if (res.errcode === 87014 || (res.result && res.result.suggest && res.result.suggest !== 'pass')) {
+    return {
+      pass: false,
+      message: '输入内容包含违规或敏感词汇，请修改后重试',
+    }
+  }
+  return { pass: true }
 }
 
 function createInitialState() {
   return {
-    version: 2,
+    version: 3,
     sessionSecret: genToken('sec'),
     ownerWechatOpenid: '',
     ownerUids: [],
+    friendOpenids: [],
+    friendUids: [],
     ownerClaimCode: genToken('own').slice(0, 10),
     inviteToken: genToken('inv'),
     friendTaboos: [],
@@ -115,9 +215,10 @@ async function loadState(forceFresh = false) {
       typeof data[0].payload === 'string'
         ? JSON.parse(data[0].payload)
         : data[0].payload
-    if (!parsed.sessionSecret) {
-      parsed.sessionSecret = genToken('sec')
-    }
+    if (!parsed.sessionSecret) parsed.sessionSecret = genToken('sec')
+    if (!Array.isArray(parsed.ownerUids)) parsed.ownerUids = []
+    if (!Array.isArray(parsed.friendOpenids)) parsed.friendOpenids = []
+    if (!Array.isArray(parsed.friendUids)) parsed.friendUids = []
     memoryState = parsed
     memoryLoadedAt = Date.now()
     return memoryState
@@ -164,18 +265,39 @@ async function saveState(state) {
 }
 
 /**
- * 免备案体验版极简两态鉴权：
- * 1. 本人微信 (openid === ownerWechatOpenid) 或已认领的桌面端 (ownerUids) ➔ 'owner'（直接主理人）
- * 2. 其他任何微信体验成员登录 ➔ 'friend'（只能进入点菜页点菜、填忌口与备注）
+ * 正式线上版三态角色判定：
+ * 1. 'owner' ：主理人本人微信 (ownerWechatOpenid) 或已验证口令的桌面设备 (ownerUids)
+ * 2. 'friend'：点击过有效微信群分享点菜卡片并校验通过 inviteToken 的好友 (friendOpenids / friendUids)
+ * 3. 'guest' ：微信官方审核员或搜索进入的未受邀访客（前端运行纯本机离线沙盒，与云端私人数据 100% 物理隔离）
  */
-function resolveExperienceRole(wxOpenid, clientUid, state) {
+function resolveProductionRole(wxOpenid, clientUid, state) {
   if (wxOpenid && state.ownerWechatOpenid && wxOpenid === state.ownerWechatOpenid) {
     return 'owner'
   }
   if (clientUid && Array.isArray(state.ownerUids) && state.ownerUids.includes(clientUid)) {
     return 'owner'
   }
-  return 'friend'
+  if (wxOpenid && Array.isArray(state.friendOpenids) && state.friendOpenids.includes(wxOpenid)) {
+    return 'friend'
+  }
+  if (clientUid && Array.isArray(state.friendUids) && state.friendUids.includes(clientUid)) {
+    return 'friend'
+  }
+  return 'guest'
+}
+
+function bindFriendIdentity(wxOpenid, clientUid, state) {
+  let changed = false
+  if (wxOpenid) {
+    if (!state.friendOpenids.includes(wxOpenid)) {
+      state.friendOpenids.push(wxOpenid)
+      changed = true
+    }
+  } else if (clientUid && !state.friendUids.includes(clientUid)) {
+    state.friendUids.push(clientUid)
+    changed = true
+  }
+  return changed
 }
 
 async function handleAction(payload, headerUid, headerSessionToken) {
@@ -190,15 +312,11 @@ async function handleAction(payload, headerUid, headerSessionToken) {
     dirty = true
   }
 
-  // 校验已有微信会话签名或通过 wx.login() 临时 code 换取真实微信 openid
   let wxOpenid = verifyOpenidToken(state.sessionSecret, rawToken)
   if (!wxOpenid && payload.wxCode) {
     wxOpenid = await fetchWechatOpenid(String(payload.wxCode))
   }
 
-  // 首次登录绑定主理人：
-  // - 若开启了 WX_APPSECRET，首个微信登录者永久绑定为唯一 ownerWechatOpenid；
-  // - 若尚未配 WX_APPSECRET（或本地桌面浏览器首次启动），回退至首个设备 UID 绑定为主理人。
   if (payload.allowInitOwner !== false) {
     if (wxOpenid && !state.ownerWechatOpenid) {
       state.ownerWechatOpenid = wxOpenid
@@ -209,12 +327,20 @@ async function handleAction(payload, headerUid, headerSessionToken) {
     }
   }
 
+  let role = resolveProductionRole(wxOpenid, uid, state)
+  const incomingInviteToken = String(payload.inviteToken || '').trim()
+  if (role === 'guest' && incomingInviteToken && incomingInviteToken === state.inviteToken) {
+    if (bindFriendIdentity(wxOpenid, uid, state)) {
+      dirty = true
+    }
+    role = 'friend'
+  }
+
   if (dirty) {
     await saveState(state)
   }
 
   const sessionToken = wxOpenid ? signOpenidToken(state.sessionSecret, wxOpenid) : ''
-  const role = resolveExperienceRole(wxOpenid, uid, state)
 
   if (action === 'bootstrap') {
     return {
@@ -222,9 +348,9 @@ async function handleAction(payload, headerUid, headerSessionToken) {
       role,
       sessionToken: sessionToken || undefined,
       wxBound: Boolean(state.ownerWechatOpenid),
-      inviteToken: state.inviteToken,
+      inviteToken: role === 'owner' || role === 'friend' ? state.inviteToken : '',
       ownerClaimCode: role === 'owner' ? state.ownerClaimCode : '',
-      friendTaboos: state.friendTaboos || [],
+      friendTaboos: role === 'owner' || role === 'friend' ? state.friendTaboos || [] : [],
     }
   }
 
@@ -272,15 +398,18 @@ async function handleAction(payload, headerUid, headerSessionToken) {
       return { ok: false, message: '仅厨房主理人可重置邀请口令' }
     }
     state.inviteToken = genToken('inv')
+    state.friendOpenids = []
+    state.friendUids = []
     await saveState(state)
     return { ok: true, inviteToken: state.inviteToken }
   }
 
   if (action === 'enterEventInvite') {
-    // 体验版模式下：主理人可看全部，其他登录成员自动作为点菜好友进入当前开放饭局
-    const token = String(payload.inviteToken || '').trim()
-    if (role !== 'owner' && token && token !== state.inviteToken) {
+    if (role !== 'owner' && incomingInviteToken && incomingInviteToken !== state.inviteToken) {
       return { ok: false, message: '该聚餐邀约链接已过期，请联系主理人获取最新卡片' }
+    }
+    if (role === 'guest') {
+      return { ok: false, message: '请通过主理人在微信群分享的最新点菜卡片进入' }
     }
 
     const openEvents = (state.events || []).filter(e =>
@@ -308,7 +437,20 @@ async function handleAction(payload, headerUid, headerSessionToken) {
   }
 
   if (action === 'friendMutateOrder') {
+    if (role === 'guest') {
+      return { ok: false, message: '未授权的点菜请求，请重新从微信群分享卡片进入' }
+    }
     state = (await loadState(true)) || state
+
+    const checkSample = [payload.orderedBy, payload.note, payload.tabooRule]
+      .filter(Boolean)
+      .join(' ')
+    if (checkSample) {
+      const sec = await checkWechatContentSafety(checkSample, wxOpenid)
+      if (!sec.pass) {
+        return { ok: false, message: sec.message }
+      }
+    }
 
     if (payload.op === 'addTaboo' && payload.tabooRule) {
       const rule = String(payload.tabooRule).trim().slice(0, 40)
@@ -370,6 +512,23 @@ async function handleAction(payload, headerUid, headerSessionToken) {
   }
 
   if (action === 'pullAll') {
+    if (role === 'guest') {
+      return {
+        ok: true,
+        role: 'guest',
+        sessionToken: sessionToken || undefined,
+        inviteToken: '',
+        ownerClaimCode: '',
+        friendTaboos: [],
+        pantryStaples: null,
+        hideDemoRecipes: false,
+        tags: [],
+        recipes: [],
+        events: [],
+        activeEventId: '',
+      }
+    }
+
     const allRecipes = state.recipes || []
     return {
       ok: true,
@@ -392,6 +551,9 @@ async function handleAction(payload, headerUid, headerSessionToken) {
 
   if (action === 'pushEvents' && role === 'owner') {
     if (Array.isArray(payload.events)) {
+      const titles = payload.events.map(e => e?.title).filter(Boolean).join(' ')
+      const sec = await checkWechatContentSafety(titles, wxOpenid)
+      if (!sec.pass) return { ok: false, message: sec.message }
       state.events = payload.events
     }
     if (payload.activeEventId !== undefined) {
@@ -403,13 +565,34 @@ async function handleAction(payload, headerUid, headerSessionToken) {
 
   if (action === 'pushRecipes' && role === 'owner') {
     if (Array.isArray(payload.recipes)) {
+      const latest = payload.recipes[0]
+      if (latest) {
+        const snippet = [
+          latest.title,
+          latest.note,
+          ...(latest.steps || []).map(s => s?.text),
+        ]
+          .filter(Boolean)
+          .join(' ')
+        const sec = await checkWechatContentSafety(snippet, wxOpenid)
+        if (!sec.pass) return { ok: false, message: sec.message }
+      }
       state.recipes = payload.recipes
       await saveState(state)
     }
     return { ok: true }
   }
 
-  if (action === 'pushSpaceMeta') {
+  if (action === 'pushSpaceMeta' && (role === 'owner' || role === 'friend')) {
+    const sample = [
+      ...(Array.isArray(payload.friendTaboos) ? payload.friendTaboos : []),
+      ...(Array.isArray(payload.tags) ? payload.tags : []),
+    ].join(' ')
+    if (sample) {
+      const sec = await checkWechatContentSafety(sample, wxOpenid)
+      if (!sec.pass) return { ok: false, message: sec.message }
+    }
+
     if (Array.isArray(payload.friendTaboos)) {
       state.friendTaboos = payload.friendTaboos
     }

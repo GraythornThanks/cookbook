@@ -1,6 +1,6 @@
 {
   "name": "private-cookbook-mp",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "private": true,
   "description": "个人与好友私享食谱小程序 (uni-app Vue 3 + TypeScript + CloudBase)",
   "scripts": {
@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "cf:login": "tcb login",
-    "cf:deploy": "tcb fn deploy kitchen-sync --path /kitchen-sync --install-dependency true --force && tcb service list",
+    "cf:deploy": "tcb fn code update kitchen-sync -e cookbook-d6gsehp09c929ba9c",
+    "cf:init": "tcb fn deploy kitchen-sync --path /kitchen-sync --install-dependency true --force && tcb service list",
     "mp:preview": "node scripts/mp-preview.mjs",
     "mp:upload": "node scripts/mp-upload.mjs"
   },

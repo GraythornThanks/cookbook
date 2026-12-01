@@ -21,10 +21,10 @@ export const useRecipeStore = defineStore('recipe', () => {
 
   const authStore = useAuthStore()
 
-  // 按角色与「隐藏示例菜」开关过滤后的可浏览菜谱池（未受邀访客/微信提审员始终可见示例菜）
+  // 按角色与「隐藏示例菜」开关过滤后的可浏览菜谱池（guest 态已物理隔离在独立本地沙盒键空间内）
   const browseableRecipes = computed(() => {
     if (authStore.role === 'guest') {
-      return recipes.value.filter(r => r.isPublicDemo)
+      return recipes.value
     }
     if (hideDemoRecipes.value) {
       return recipes.value.filter(r => !r.isPublicDemo)
@@ -122,17 +122,27 @@ export const useRecipeStore = defineStore('recipe', () => {
     onlySignature.value = false
   }
 
+  async function reloadFromStorage(): Promise<void> {
+    const [loadedRecipes, loadedTags, savedHideDemos] = await Promise.all([
+      repository.listRecipes(),
+      repository.listTags(),
+      repository.getHideDemoRecipes(),
+    ])
+    recipes.value = loadedRecipes
+    managedTags.value = loadedTags
+    hideDemoRecipes.value = savedHideDemos
+    loaded.value = true
+  }
+
+  authStore.onRoleChanged(async () => {
+    if (loaded.value) {
+      await reloadFromStorage()
+    }
+  })
+
   async function ensureLoaded(): Promise<void> {
     if (!loaded.value) {
-      const [loadedRecipes, loadedTags, savedHideDemos] = await Promise.all([
-        repository.listRecipes(),
-        repository.listTags(),
-        repository.getHideDemoRecipes(),
-      ])
-      recipes.value = loadedRecipes
-      managedTags.value = loadedTags
-      hideDemoRecipes.value = savedHideDemos
-      loaded.value = true
+      await reloadFromStorage()
     }
   }
 

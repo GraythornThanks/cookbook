@@ -81,7 +81,7 @@ onLoad(async (query) => {
 onShow(async () => {
   await authStore.initAuth()
   if (authStore.enforceFriendOrderingOnly()) return
-  if (!authStore.isOwner) return
+  if (!authStore.canUseWorkspace) return
   await Promise.all([
     kitchenStore.ensureInitialized(),
     recipeStore.ensureLoaded(),
@@ -89,7 +89,7 @@ onShow(async () => {
   ])
   kitchenStore.syncOrderTabBadge()
   if (!drawerOrderer.value) {
-    drawerOrderer.value = kitchenStore.dinerNickname || '主理人'
+    drawerOrderer.value = kitchenStore.dinerNickname || (authStore.isOwner ? '主理人' : '我')
   }
 })
 
@@ -439,8 +439,8 @@ function goManageLogin() {
 </script>
 
 <template>
-  <!-- 非主理人视角下不展示饭局管理后台 -->
-  <view v-if="!authStore.isOwner" class="p-5">
+  <!-- 受邀好友固定在独立点菜页，不展示此工作台 -->
+  <view v-if="!authStore.canUseWorkspace" class="p-5">
     <view class="bg-white rounded-2xl p-6 text-center shadow-sm border border-gray-100">
       <view class="text-base font-bold text-ink mb-2">聚餐发起与饭局管理</view>
       <view class="text-xs text-muted mb-4 leading-relaxed">
@@ -635,7 +635,7 @@ function goManageLogin() {
             {{ showEditMetaPanel ? '收起' : '编辑' }}
           </text>
           <text
-            v-if="evt.status !== 'done' && authStore.isOwner"
+            v-if="evt.status !== 'done' && authStore.canUseWorkspace"
             class="text-xs px-2 py-0.5 rounded-lg font-medium"
             :class="
               evt.status === 'locked'
@@ -647,13 +647,13 @@ function goManageLogin() {
             {{ evt.status === 'locked' ? '重开' : '截单' }}
           </text>
           <text
-            v-if="evt.status !== 'done' && authStore.isOwner"
+            v-if="evt.status !== 'done' && authStore.canUseWorkspace"
             class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-lg"
             @click="archiveCurrentEvent"
           >
             归档
           </text>
-          <template v-if="evt.status === 'done' && authStore.isOwner">
+          <template v-if="evt.status === 'done' && authStore.canUseWorkspace">
             <text
               class="text-xs bg-brandLight text-brand px-2 py-0.5 rounded-lg font-semibold"
               @click="cloneCurrentEvent"
@@ -709,7 +709,7 @@ function goManageLogin() {
         </view>
         <view class="flex items-center justify-between pt-1">
           <text
-            v-if="authStore.isOwner"
+            v-if="authStore.canUseWorkspace"
             class="text-xs text-red-500 px-2 py-1 rounded bg-red-50"
             @click="confirmDeleteCurrentEvent"
           >
@@ -746,6 +746,7 @@ function goManageLogin() {
             📋 复制菜单
           </text>
           <text
+            v-if="authStore.isOwner"
             class="bg-brand text-white px-2.5 py-0.5 rounded-lg font-semibold"
             @click="showShareModal = true"
           >

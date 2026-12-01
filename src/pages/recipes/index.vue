@@ -116,14 +116,14 @@ function rollRandomToday() {
         抽菜
       </text>
       <text
-        v-if="authStore.isOwner"
+        v-if="authStore.canUseWorkspace"
         class="bg-gray-100 text-ink px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap"
         @click="goFridgeMatch"
       >
         配菜({{ kitchenStore.fridgeMatches.length }})
       </text>
       <text
-        v-if="authStore.isOwner"
+        v-if="authStore.canUseWorkspace"
         class="bg-brand text-white px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap"
         @click="goCreate"
       >
@@ -187,7 +187,7 @@ function rollRandomToday() {
           </view>
 
           <view
-            v-if="authStore.isOwner"
+            v-if="authStore.canUseWorkspace"
             class="sidebar-manage"
             @click="goTagManage"
           >
@@ -227,7 +227,7 @@ function rollRandomToday() {
               }}
             </text>
             <text
-              v-if="recipeStore.recipes.length === 0 && authStore.isOwner"
+              v-if="recipeStore.recipes.length === 0 && authStore.canUseWorkspace"
               class="bg-brand text-white px-4 py-1.5 rounded-full text-xs font-bold"
               @click="goCreate"
             >
@@ -277,9 +277,9 @@ function rollRandomToday() {
                 </view>
               </view>
 
-              <!-- 右侧快捷加号：仅主理人可见（群友统一在独立邀约页点菜） -->
+              <!-- 右侧快捷加号：主理人与离线菜本可用（群友统一在独立邀约页点菜） -->
               <view
-                v-if="authStore.isOwner"
+                v-if="authStore.canUseWorkspace"
                 class="quick-add-zone"
                 @click.stop="handleQuickOrder(item.id)"
               >

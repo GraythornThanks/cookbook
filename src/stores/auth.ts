@@ -8,35 +8,52 @@ export const useAuthStore = defineStore('auth', () => {
   const inviteToken = ref<string>('')
   const ownerClaimCode = ref<string>('')
   const friendTaboos = ref<string[]>([...DEFAULT_FRIEND_TABOOS])
+  const roleChangeCallbacks: Array<() => Promise<void>> = []
 
   const isOwner = computed(() => role.value === 'owner')
-  const canOrder = computed(() => role.value === 'owner' || role.value === 'friend')
+  const isGuest = computed(() => role.value === 'guest')
+  const canUseWorkspace = computed(() => role.value === 'owner' || role.value === 'guest')
+  const canOrder = computed(
+    () => role.value === 'owner' || role.value === 'friend' || role.value === 'guest',
+  )
 
   const roleLabel = computed(() => {
     const map: Record<UserRole, string> = {
       owner: '厨房主理人（本人）',
       friend: '受邀好友食客',
-      guest: '公开访客 / 提审预览态',
+      guest: '本机离线菜本模式',
     }
     return map[role.value]
   })
 
+  function onRoleChanged(cb: () => Promise<void>): void {
+    roleChangeCallbacks.push(cb)
+  }
+
+  async function notifyRoleChanged(): Promise<void> {
+    await Promise.all(roleChangeCallbacks.map(cb => cb()))
+  }
+
   let inflightInit: Promise<void> | null = null
 
-  async function initAuth(): Promise<void> {
-    if (inflightInit) {
+  async function initAuth(launchInviteToken?: string): Promise<void> {
+    if (inflightInit && !launchInviteToken) {
       return inflightInit
     }
     inflightInit = (async () => {
-      const [resolvedRole, savedTaboos, token] = await Promise.all([
-        repository.resolveUserRole(),
+      const prevRole = role.value
+      const resolvedRole = await repository.resolveUserRole(launchInviteToken)
+      role.value = resolvedRole
+      const [savedTaboos, token] = await Promise.all([
         repository.listFriendTaboos(),
         repository.getInviteToken(),
       ])
-      role.value = resolvedRole
       friendTaboos.value = savedTaboos
       inviteToken.value = token
       ownerClaimCode.value = repository.getOwnerClaimCode()
+      if (prevRole !== resolvedRole) {
+        await notifyRoleChanged()
+      }
     })().finally(() => {
       inflightInit = null
     })
@@ -47,6 +64,7 @@ export const useAuthStore = defineStore('auth', () => {
     const res = await repository.claimOwnerByCode(code)
     if (res.ok) {
       await initAuth()
+      await notifyRoleChanged()
     }
     return res
   }
@@ -60,7 +78,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
-   * 受邀群友仅允许停留在专属点菜页 (/pages-event/invite/index)，
+   * 受邀群友 (role === 'friend') 仅允许停留在专属点菜页 (/pages-event/invite/index)，
    * 若从微信最近使用列表进入主包 Tab 页则自动重定向回受邀点菜页，不暴露冰箱库存与厨房管理
    */
   function enforceFriendOrderingOnly(launchPath?: string): boolean {
@@ -85,6 +103,8 @@ export const useAuthStore = defineStore('auth', () => {
   async function switchRole(nextRole: UserRole): Promise<void> {
     role.value = nextRole
     await repository.saveUserRole(nextRole)
+    friendTaboos.value = await repository.listFriendTaboos()
+    await notifyRoleChanged()
   }
 
   async function rotateInviteToken(): Promise<string> {
@@ -112,8 +132,11 @@ export const useAuthStore = defineStore('auth', () => {
     ownerClaimCode,
     friendTaboos,
     isOwner,
+    isGuest,
+    canUseWorkspace,
     canOrder,
     roleLabel,
+    onRoleChanged,
     initAuth,
     claimOwnerDevice,
     updateOwnerPasscode,

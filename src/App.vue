@@ -8,8 +8,10 @@ onLaunch(async (launchOpts) => {
   const authStore = useAuthStore()
   const kitchenStore = useKitchenStore()
   const timerStore = useTimerStore()
-  await authStore.initAuth()
-  // 免备案体验版：除主理人本人外，其他微信成员打开直接进入纯粹的点菜页
+  const launchToken =
+    typeof launchOpts?.query?.token === 'string' ? launchOpts.query.token : undefined
+  await authStore.initAuth(launchToken)
+  // 受邀微信群好友仅允许停留在纯粹点菜页；主理人与微信审核员/访客进入完整工具工作台
   if (authStore.enforceFriendOrderingOnly(launchOpts?.path)) {
     return
   }

@@ -1,16 +1,16 @@
 import { DEFAULT_PANTRY_STAPLES, inferDefaultStorageZone } from '@/core/dict/ingredients'
 import { legacyIngredientsToBowls } from '@/core/parser'
-import { INITIAL_RECIPE_TAGS } from '@/core/seed/demoRecipes'
+import { DEMO_FRIDGE_ITEMS, DEMO_RECIPES, INITIAL_RECIPE_TAGS } from '@/core/seed/demoRecipes'
 import type { FridgeItem, MealEvent, Recipe, ShoppingItem, UserRole } from '@/types/domain'
 
 export const STORAGE_KEYS = {
-  RECIPES: 'cookbook_recipes_v2',
+  RECIPES: 'cookbook_recipes_v3',
   TAGS: 'cookbook_ingredient_tags_v2',
-  FRIDGE: 'cookbook_fridge_v2',
-  SHOPPING: 'cookbook_shopping_v2',
-  EVENTS: 'cookbook_events_v3',
-  ACTIVE_EVENT_ID: 'cookbook_active_event_id_v3',
-  TABOOS: 'cookbook_friend_taboos_v2',
+  FRIDGE: 'cookbook_fridge_v3',
+  SHOPPING: 'cookbook_shopping_v3',
+  EVENTS: 'cookbook_events_v4',
+  ACTIVE_EVENT_ID: 'cookbook_active_event_id_v4',
+  TABOOS: 'cookbook_friend_taboos_v3',
   PANTRY_STAPLES: 'cookbook_pantry_staples_v1',
   HIDE_DEMOS: 'cookbook_hide_demos_v1',
   INVITE_TOKEN: 'cookbook_invite_token_v1',
@@ -19,6 +19,17 @@ export const STORAGE_KEYS = {
   WX_SESSION_TOKEN: 'cookbook_wx_session_token_v1',
   DINER_NICKNAME: 'cookbook_diner_nickname_v1',
   ROLE: 'cookbook_user_role_v1',
+} as const
+
+export const GUEST_STORAGE_KEYS = {
+  RECIPES: 'cookbook_guest_recipes_v1',
+  TAGS: 'cookbook_guest_tags_v1',
+  FRIDGE: 'cookbook_guest_fridge_v1',
+  SHOPPING: 'cookbook_guest_shopping_v1',
+  EVENTS: 'cookbook_guest_events_v1',
+  ACTIVE_EVENT_ID: 'cookbook_guest_active_event_id_v1',
+  TABOOS: 'cookbook_guest_taboos_v1',
+  PANTRY_STAPLES: 'cookbook_guest_staples_v1',
 } as const
 
 export const DEFAULT_FRIEND_TABOOS: string[] = []
@@ -65,6 +76,34 @@ function ensureRecipeCompat(raw: Recipe & { coverEmoji?: string }): Recipe {
   }
 }
 
+function buildGuestSandboxEvents(): MealEvent[] {
+  const today = new Date().toISOString().slice(0, 10)
+  return [
+    {
+      id: 'guest-evt-daily',
+      eventType: 'daily',
+      title: '今日家常晚餐备菜',
+      mealDate: today,
+      mealSlot: '晚餐',
+      orderedDishes: [
+        {
+          recipeId: 'demo-tomato-egg',
+          portions: 1,
+          orderedBy: '我',
+          note: '番茄多出汁拌饭',
+        },
+        {
+          recipeId: 'demo-garlic-broccoli',
+          portions: 1,
+          orderedBy: '我',
+        },
+      ],
+      status: 'open',
+      createdAt: today,
+    },
+  ]
+}
+
 export interface InviteLandingPayload {
   ok: boolean
   message?: string
@@ -92,7 +131,7 @@ export interface FriendOrderMutateParams {
 
 export interface KitchenRepository {
   readonly isCloudConnected: boolean
-  resolveUserRole(): Promise<UserRole>
+  resolveUserRole(launchInviteToken?: string): Promise<UserRole>
   saveUserRole(role: UserRole): Promise<void>
   getInviteToken(): Promise<string>
   rotateInviteToken(): Promise<string>
@@ -150,7 +189,6 @@ class HybridKitchenRepository implements KitchenRepository {
   }
 
   private initCloudIfAvailable(): void {
-    // 若已配置腾讯云独立 CloudBase HTTP 网关地址，优先走双端通用 HTTPS 网关（H5 与小程序同源互通）
     if (this.cloudHttpUrl) return
     // #ifdef MP-WEIXIN
     const wxGlobal = globalThis as unknown as { wx?: { cloud?: WxCloudApi } }
@@ -163,6 +201,11 @@ class HybridKitchenRepository implements KitchenRepository {
 
   get isCloudConnected(): boolean {
     return Boolean(this.cloudHttpUrl || this.cloudApi)
+  }
+
+  private isGuestSandbox(): boolean {
+    const defaultRole: UserRole = import.meta.env.DEV ? 'owner' : 'guest'
+    return readLocal<UserRole>(STORAGE_KEYS.ROLE, defaultRole) === 'guest'
   }
 
   private getOrCreateClientUid(): string {
@@ -195,6 +238,19 @@ class HybridKitchenRepository implements KitchenRepository {
     return ''
   }
 
+  private notifyComplianceErrorIfAny(parsed: Record<string, unknown> | null): void {
+    if (
+      parsed
+      && parsed.ok === false
+      && typeof parsed.message === 'string'
+      && parsed.message.includes('违规')
+      && typeof uni !== 'undefined'
+      && typeof uni.showToast === 'function'
+    ) {
+      uni.showToast({ title: parsed.message, icon: 'none' })
+    }
+  }
+
   private async callKitchenSync(
     data: Record<string, unknown>,
   ): Promise<Record<string, unknown> | null> {
@@ -205,7 +261,7 @@ class HybridKitchenRepository implements KitchenRepository {
       payload.sessionToken = sessionToken
     }
 
-    // 通道 A：腾讯云独立 CloudBase HTTP 网关（同时支持微信小程序与 Arch Linux 桌面浏览器 H5！）
+    // 通道 A：腾讯云独立 CloudBase HTTP 网关（同时支持微信小程序与桌面浏览器 H5）
     if (this.cloudHttpUrl && typeof uni !== 'undefined' && typeof uni.request === 'function') {
       try {
         const res = await new Promise<{ statusCode?: number; data?: unknown }>((resolve, reject) => {
@@ -230,6 +286,7 @@ class HybridKitchenRepository implements KitchenRepository {
           if (typeof parsed.sessionToken === 'string' && parsed.sessionToken) {
             writeLocal(STORAGE_KEYS.WX_SESSION_TOKEN, parsed.sessionToken)
           }
+          this.notifyComplianceErrorIfAny(parsed)
           return parsed
         }
         return null
@@ -249,27 +306,29 @@ class HybridKitchenRepository implements KitchenRepository {
       if (parsed && typeof parsed.sessionToken === 'string' && parsed.sessionToken) {
         writeLocal(STORAGE_KEYS.WX_SESSION_TOKEN, parsed.sessionToken)
       }
+      this.notifyComplianceErrorIfAny(parsed)
       return parsed
     } catch {
       return null
     }
   }
 
-  async resolveUserRole(): Promise<UserRole> {
-    if (this.inflightRolePromise) {
+  async resolveUserRole(launchInviteToken?: string): Promise<UserRole> {
+    if (this.inflightRolePromise && !launchInviteToken) {
       return this.inflightRolePromise
     }
-    this.inflightRolePromise = this.doResolveUserRole().finally(() => {
+    this.inflightRolePromise = this.doResolveUserRole(launchInviteToken).finally(() => {
       this.inflightRolePromise = null
     })
     return this.inflightRolePromise
   }
 
-  private async doResolveUserRole(): Promise<UserRole> {
+  private async doResolveUserRole(launchInviteToken?: string): Promise<UserRole> {
     const wxCode = await this.obtainWechatLoginCodeIfNeeded()
     const cloudBoot = await this.callKitchenSync({
       action: 'bootstrap',
       ...(wxCode ? { wxCode } : {}),
+      ...(launchInviteToken ? { inviteToken: launchInviteToken } : {}),
     })
     if (cloudBoot?.ok && typeof cloudBoot.role === 'string') {
       const remoteRole = cloudBoot.role as UserRole
@@ -280,13 +339,13 @@ class HybridKitchenRepository implements KitchenRepository {
       if (typeof cloudBoot.ownerClaimCode === 'string' && cloudBoot.ownerClaimCode) {
         writeLocal(STORAGE_KEYS.OWNER_CLAIM_CODE, cloudBoot.ownerClaimCode)
       }
-      if (Array.isArray(cloudBoot.friendTaboos)) {
+      if (remoteRole !== 'guest' && Array.isArray(cloudBoot.friendTaboos)) {
         writeLocal(STORAGE_KEYS.TABOOS, cloudBoot.friendTaboos)
       }
       return remoteRole
     }
 
-    const defaultRole: UserRole = import.meta.env.DEV ? 'owner' : 'friend'
+    const defaultRole: UserRole = import.meta.env.DEV ? 'owner' : 'guest'
     return readLocal<UserRole>(STORAGE_KEYS.ROLE, defaultRole)
   }
 
@@ -307,7 +366,6 @@ class HybridKitchenRepository implements KitchenRepository {
       ...(wxCode ? { wxCode } : {}),
     })
     if (!res) {
-      // 本地离线开发态下校验本地口令
       const localCode = this.getOwnerClaimCode()
       if (trimmed && trimmed === localCode) {
         writeLocal(STORAGE_KEYS.ROLE, 'owner')
@@ -323,11 +381,14 @@ class HybridKitchenRepository implements KitchenRepository {
     if (typeof res.ownerClaimCode === 'string') {
       writeLocal(STORAGE_KEYS.OWNER_CLAIM_CODE, res.ownerClaimCode)
     }
-    if (Array.isArray(res.recipes) && res.recipes.length > 0) {
+    if (Array.isArray(res.recipes)) {
       writeLocal(STORAGE_KEYS.RECIPES, res.recipes)
     }
-    if (Array.isArray(res.events) && res.events.length > 0) {
+    if (Array.isArray(res.events)) {
       writeLocal(STORAGE_KEYS.EVENTS, res.events)
+    }
+    if (Array.isArray(res.friendTaboos)) {
+      writeLocal(STORAGE_KEYS.TABOOS, res.friendTaboos)
     }
     return { ok: true }
   }
@@ -361,10 +422,12 @@ class HybridKitchenRepository implements KitchenRepository {
   }
 
   async rotateInviteToken(): Promise<string> {
-    const cloudRes = await this.callKitchenSync({ action: 'rotateInviteToken' })
-    if (cloudRes?.ok && typeof cloudRes.inviteToken === 'string') {
-      writeLocal(STORAGE_KEYS.INVITE_TOKEN, cloudRes.inviteToken)
-      return cloudRes.inviteToken
+    if (!this.isGuestSandbox()) {
+      const cloudRes = await this.callKitchenSync({ action: 'rotateInviteToken' })
+      if (cloudRes?.ok && typeof cloudRes.inviteToken === 'string') {
+        writeLocal(STORAGE_KEYS.INVITE_TOKEN, cloudRes.inviteToken)
+        return cloudRes.inviteToken
+      }
     }
     const next = generateLocalToken()
     writeLocal(STORAGE_KEYS.INVITE_TOKEN, next)
@@ -380,25 +443,37 @@ class HybridKitchenRepository implements KitchenRepository {
   }
 
   async listFriendTaboos(): Promise<string[]> {
+    if (this.isGuestSandbox()) {
+      return readLocal<string[]>(GUEST_STORAGE_KEYS.TABOOS, [])
+    }
     const stored = readLocal<string[] | null>(STORAGE_KEYS.TABOOS, null)
     return stored || []
   }
 
   async saveFriendTaboos(taboos: string[]): Promise<void> {
+    if (this.isGuestSandbox()) {
+      writeLocal(GUEST_STORAGE_KEYS.TABOOS, taboos)
+      return
+    }
     writeLocal(STORAGE_KEYS.TABOOS, taboos)
     await this.callKitchenSync({ action: 'pushSpaceMeta', friendTaboos: taboos })
   }
 
   async listPantryStaples(): Promise<string[]> {
-    const stored = readLocal<string[] | null>(STORAGE_KEYS.PANTRY_STAPLES, null)
+    const key = this.isGuestSandbox() ? GUEST_STORAGE_KEYS.PANTRY_STAPLES : STORAGE_KEYS.PANTRY_STAPLES
+    const stored = readLocal<string[] | null>(key, null)
     if (!stored) {
-      writeLocal(STORAGE_KEYS.PANTRY_STAPLES, DEFAULT_PANTRY_STAPLES)
+      writeLocal(key, DEFAULT_PANTRY_STAPLES)
       return [...DEFAULT_PANTRY_STAPLES]
     }
     return stored
   }
 
   async savePantryStaples(staples: string[]): Promise<void> {
+    if (this.isGuestSandbox()) {
+      writeLocal(GUEST_STORAGE_KEYS.PANTRY_STAPLES, staples)
+      return
+    }
     writeLocal(STORAGE_KEYS.PANTRY_STAPLES, staples)
     await this.callKitchenSync({ action: 'pushSpaceMeta', pantryStaples: staples })
   }
@@ -409,26 +484,42 @@ class HybridKitchenRepository implements KitchenRepository {
 
   async saveHideDemoRecipes(hide: boolean): Promise<void> {
     writeLocal(STORAGE_KEYS.HIDE_DEMOS, hide)
-    await this.callKitchenSync({ action: 'pushSpaceMeta', hideDemoRecipes: hide })
+    if (!this.isGuestSandbox()) {
+      await this.callKitchenSync({ action: 'pushSpaceMeta', hideDemoRecipes: hide })
+    }
   }
 
   async listTags(): Promise<string[]> {
-    const stored = readLocal<string[] | null>(STORAGE_KEYS.TAGS, null)
+    const key = this.isGuestSandbox() ? GUEST_STORAGE_KEYS.TAGS : STORAGE_KEYS.TAGS
+    const stored = readLocal<string[] | null>(key, null)
     if (!stored) {
-      writeLocal(STORAGE_KEYS.TAGS, INITIAL_RECIPE_TAGS)
+      writeLocal(key, INITIAL_RECIPE_TAGS)
       return [...INITIAL_RECIPE_TAGS]
     }
     return stored
   }
 
   async saveTags(tags: string[]): Promise<void> {
+    if (this.isGuestSandbox()) {
+      writeLocal(GUEST_STORAGE_KEYS.TAGS, tags)
+      return
+    }
     writeLocal(STORAGE_KEYS.TAGS, tags)
     await this.callKitchenSync({ action: 'pushSpaceMeta', tags })
   }
 
   async listRecipes(): Promise<Recipe[]> {
+    if (this.isGuestSandbox()) {
+      const guestStored = readLocal<Recipe[] | null>(GUEST_STORAGE_KEYS.RECIPES, null)
+      if (!guestStored) {
+        writeLocal(GUEST_STORAGE_KEYS.RECIPES, DEMO_RECIPES)
+        return [...DEMO_RECIPES]
+      }
+      return guestStored.map(r => ensureRecipeCompat(r))
+    }
+
     const cloudPull = await this.callKitchenSync({ action: 'pullAll' })
-    if (cloudPull?.ok) {
+    if (cloudPull?.ok && cloudPull.role !== 'guest') {
       if (Array.isArray(cloudPull.pantryStaples)) {
         writeLocal(STORAGE_KEYS.PANTRY_STAPLES, cloudPull.pantryStaples)
       }
@@ -469,11 +560,19 @@ class HybridKitchenRepository implements KitchenRepository {
     } else {
       list.unshift(recipe)
     }
+    if (this.isGuestSandbox()) {
+      writeLocal(GUEST_STORAGE_KEYS.RECIPES, list)
+      return
+    }
     writeLocal(STORAGE_KEYS.RECIPES, list)
     await this.callKitchenSync({ action: 'pushRecipes', recipes: list })
   }
 
   async saveAllRecipes(recipes: Recipe[]): Promise<void> {
+    if (this.isGuestSandbox()) {
+      writeLocal(GUEST_STORAGE_KEYS.RECIPES, recipes)
+      return
+    }
     writeLocal(STORAGE_KEYS.RECIPES, recipes)
     await this.callKitchenSync({ action: 'pushRecipes', recipes })
   }
@@ -481,11 +580,28 @@ class HybridKitchenRepository implements KitchenRepository {
   async deleteRecipe(id: string): Promise<void> {
     const list = await this.listRecipes()
     const filtered = list.filter(r => r.id !== id)
+    if (this.isGuestSandbox()) {
+      writeLocal(GUEST_STORAGE_KEYS.RECIPES, filtered)
+      return
+    }
     writeLocal(STORAGE_KEYS.RECIPES, filtered)
     await this.callKitchenSync({ action: 'pushRecipes', recipes: filtered })
   }
 
   async listFridgeItems(): Promise<FridgeItem[]> {
+    if (this.isGuestSandbox()) {
+      const guestFridge = readLocal<FridgeItem[] | null>(GUEST_STORAGE_KEYS.FRIDGE, null)
+      if (!guestFridge) {
+        writeLocal(GUEST_STORAGE_KEYS.FRIDGE, DEMO_FRIDGE_ITEMS)
+        return [...DEMO_FRIDGE_ITEMS]
+      }
+      return guestFridge.map(item => ({
+        ...item,
+        zone: item.zone || inferDefaultStorageZone(item.standardName, item.category),
+        urgent: Boolean(item.urgent),
+      }))
+    }
+
     const stored = readLocal<FridgeItem[] | null>(STORAGE_KEYS.FRIDGE, null)
     if (!stored) {
       return []
@@ -498,12 +614,24 @@ class HybridKitchenRepository implements KitchenRepository {
   }
 
   async saveFridgeItems(items: FridgeItem[]): Promise<void> {
-    writeLocal(STORAGE_KEYS.FRIDGE, items)
+    const key = this.isGuestSandbox() ? GUEST_STORAGE_KEYS.FRIDGE : STORAGE_KEYS.FRIDGE
+    writeLocal(key, items)
   }
 
   async listEvents(): Promise<MealEvent[]> {
+    if (this.isGuestSandbox()) {
+      const guestEvents = readLocal<MealEvent[] | null>(GUEST_STORAGE_KEYS.EVENTS, null)
+      if (!guestEvents) {
+        const seeded = buildGuestSandboxEvents()
+        writeLocal(GUEST_STORAGE_KEYS.EVENTS, seeded)
+        writeLocal(GUEST_STORAGE_KEYS.ACTIVE_EVENT_ID, seeded[0].id)
+        return seeded
+      }
+      return guestEvents
+    }
+
     const cloudPull = await this.callKitchenSync({ action: 'pullAll' })
-    if (cloudPull?.ok && Array.isArray(cloudPull.events)) {
+    if (cloudPull?.ok && cloudPull.role !== 'guest' && Array.isArray(cloudPull.events)) {
       const remoteEvents = (cloudPull.events as MealEvent[]).map(evt => ({
         ...evt,
         orderedDishes: (evt.orderedDishes || []).map(d => ({
@@ -532,6 +660,10 @@ class HybridKitchenRepository implements KitchenRepository {
   }
 
   async saveEvents(events: MealEvent[]): Promise<void> {
+    if (this.isGuestSandbox()) {
+      writeLocal(GUEST_STORAGE_KEYS.EVENTS, events)
+      return
+    }
     writeLocal(STORAGE_KEYS.EVENTS, events)
     await this.callKitchenSync({
       action: 'pushEvents',
@@ -541,24 +673,32 @@ class HybridKitchenRepository implements KitchenRepository {
   }
 
   async getActiveEventId(): Promise<string> {
-    const storedId = readLocal<string>(STORAGE_KEYS.ACTIVE_EVENT_ID, '')
+    const key = this.isGuestSandbox()
+      ? GUEST_STORAGE_KEYS.ACTIVE_EVENT_ID
+      : STORAGE_KEYS.ACTIVE_EVENT_ID
+    const storedId = readLocal<string>(key, '')
     if (storedId) return storedId
     const list = await this.listEvents()
     const firstId = list[0]?.id || ''
-    if (firstId) writeLocal(STORAGE_KEYS.ACTIVE_EVENT_ID, firstId)
+    if (firstId) writeLocal(key, firstId)
     return firstId
   }
 
   async saveActiveEventId(eventId: string): Promise<void> {
-    writeLocal(STORAGE_KEYS.ACTIVE_EVENT_ID, eventId)
+    const key = this.isGuestSandbox()
+      ? GUEST_STORAGE_KEYS.ACTIVE_EVENT_ID
+      : STORAGE_KEYS.ACTIVE_EVENT_ID
+    writeLocal(key, eventId)
   }
 
   async getShoppingList(): Promise<ShoppingItem[]> {
-    return readLocal<ShoppingItem[]>(STORAGE_KEYS.SHOPPING, [])
+    const key = this.isGuestSandbox() ? GUEST_STORAGE_KEYS.SHOPPING : STORAGE_KEYS.SHOPPING
+    return readLocal<ShoppingItem[]>(key, [])
   }
 
   async saveShoppingList(items: ShoppingItem[]): Promise<void> {
-    writeLocal(STORAGE_KEYS.SHOPPING, items)
+    const key = this.isGuestSandbox() ? GUEST_STORAGE_KEYS.SHOPPING : STORAGE_KEYS.SHOPPING
+    writeLocal(key, items)
   }
 
   async enterEventInvite(
@@ -566,7 +706,6 @@ class HybridKitchenRepository implements KitchenRepository {
     inviteToken: string,
     nickname?: string,
   ): Promise<InviteLandingPayload> {
-    // 1. 若已接入微信云开发，优先走云函数完成跨设备真实鉴权与菜单拉取
     const wxCode = await this.obtainWechatLoginCodeIfNeeded()
     const cloudRes = await this.callKitchenSync({
       action: 'enterEventInvite',
@@ -589,6 +728,8 @@ class HybridKitchenRepository implements KitchenRepository {
       const role = (cloudRes.role as UserRole) || 'friend'
       const token = (cloudRes.inviteToken as string) || inviteToken
 
+      writeLocal(STORAGE_KEYS.ROLE, role)
+      writeLocal(STORAGE_KEYS.INVITE_TOKEN, token)
       writeLocal(STORAGE_KEYS.EVENTS, events)
       writeLocal(STORAGE_KEYS.RECIPES, recipes)
       if (tags.length > 0) writeLocal(STORAGE_KEYS.TAGS, tags)
@@ -599,8 +740,6 @@ class HybridKitchenRepository implements KitchenRepository {
       if (typeof cloudRes.hideDemoRecipes === 'boolean') {
         writeLocal(STORAGE_KEYS.HIDE_DEMOS, cloudRes.hideDemoRecipes)
       }
-      writeLocal(STORAGE_KEYS.ROLE, role)
-      writeLocal(STORAGE_KEYS.INVITE_TOKEN, token)
 
       return {
         ok: true,
@@ -621,9 +760,9 @@ class HybridKitchenRepository implements KitchenRepository {
       }
     }
 
-    // 2. 本地 H5 / 未配云环境开发态：校验本地口令并拉取本地多标签页共享存储
+    // 本地 H5 / 未配云环境离线单测回退逻辑
     const currentToken = await this.getInviteToken()
-    if (inviteToken && inviteToken !== currentToken) {
+    if (!inviteToken || inviteToken !== currentToken) {
       return {
         ok: false,
         message: '该饭局邀约口令已更新或失效，请让主理人重新分享最新链接',
@@ -692,7 +831,6 @@ class HybridKitchenRepository implements KitchenRepository {
       }
     }
 
-    // 本地 H5 多标签页共享回退逻辑
     if (params.op === 'addTaboo' && params.tabooRule) {
       const taboos = await this.listFriendTaboos()
       const clean = params.tabooRule.trim()
@@ -753,4 +891,4 @@ class HybridKitchenRepository implements KitchenRepository {
   }
 }
 
-export const repository = new HybridKitchenRepository()
+export const repository: KitchenRepository = new HybridKitchenRepository()

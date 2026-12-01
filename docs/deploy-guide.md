@@ -22,11 +22,11 @@ flowchart LR
 pnpm typecheck && pnpm test
 ```
 
-### 第 2 步：（仅修改过 `cloudfunctions/` 时执行）同步部署云函数
-若本次改动仅涉及前端 `src/` 页面，可跳过本步；若修改了 `cloudfunctions/kitchen-sync/`：
+### 第 2 步：（仅修改过 `cloudfunctions/` 时执行）热更新云函数代码
+若本次改动仅涉及前端 `src/` 页面，可跳过本步；若修改了 `cloudfunctions/kitchen-sync/`（使用 `code update` 仅更新代码，不覆盖云端 `WX_APPSECRET` 环境变量）：
 ```bash
 # 首次或登录态过期时先执行一次扫码登录：pnpm cf:login
-pnpm exec tcb fn deploy kitchen-sync -e cookbook-d6gsehp09c929ba9c --install-dependency true --force
+pnpm cf:deploy
 ```
 
 ### 第 3 步：递增版本号
