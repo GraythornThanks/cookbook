@@ -1,16 +1,16 @@
 import { DEFAULT_PANTRY_STAPLES, inferDefaultStorageZone } from '@/core/dict/ingredients'
 import { legacyIngredientsToBowls } from '@/core/parser'
-import { DEMO_FRIDGE_ITEMS, DEMO_RECIPES, INITIAL_RECIPE_TAGS } from '@/core/seed/demoRecipes'
+import { INITIAL_RECIPE_TAGS } from '@/core/seed/demoRecipes'
 import type { FridgeItem, MealEvent, Recipe, ShoppingItem, UserRole } from '@/types/domain'
 
 export const STORAGE_KEYS = {
-  RECIPES: 'cookbook_recipes_v3',
+  RECIPES: 'cookbook_recipes_v5',
   TAGS: 'cookbook_ingredient_tags_v2',
-  FRIDGE: 'cookbook_fridge_v3',
-  SHOPPING: 'cookbook_shopping_v3',
-  EVENTS: 'cookbook_events_v4',
-  ACTIVE_EVENT_ID: 'cookbook_active_event_id_v4',
-  TABOOS: 'cookbook_friend_taboos_v3',
+  FRIDGE: 'cookbook_fridge_v5',
+  SHOPPING: 'cookbook_shopping_v5',
+  EVENTS: 'cookbook_events_v5',
+  ACTIVE_EVENT_ID: 'cookbook_active_event_id_v5',
+  TABOOS: 'cookbook_friend_taboos_v5',
   PANTRY_STAPLES: 'cookbook_pantry_staples_v1',
   HIDE_DEMOS: 'cookbook_hide_demos_v1',
   INVITE_TOKEN: 'cookbook_invite_token_v1',
@@ -22,14 +22,14 @@ export const STORAGE_KEYS = {
 } as const
 
 export const GUEST_STORAGE_KEYS = {
-  RECIPES: 'cookbook_guest_recipes_v1',
-  TAGS: 'cookbook_guest_tags_v1',
-  FRIDGE: 'cookbook_guest_fridge_v1',
-  SHOPPING: 'cookbook_guest_shopping_v1',
-  EVENTS: 'cookbook_guest_events_v1',
-  ACTIVE_EVENT_ID: 'cookbook_guest_active_event_id_v1',
-  TABOOS: 'cookbook_guest_taboos_v1',
-  PANTRY_STAPLES: 'cookbook_guest_staples_v1',
+  RECIPES: 'cookbook_guest_recipes_v2',
+  TAGS: 'cookbook_guest_tags_v2',
+  FRIDGE: 'cookbook_guest_fridge_v2',
+  SHOPPING: 'cookbook_guest_shopping_v2',
+  EVENTS: 'cookbook_guest_events_v2',
+  ACTIVE_EVENT_ID: 'cookbook_guest_active_event_id_v2',
+  TABOOS: 'cookbook_guest_taboos_v2',
+  PANTRY_STAPLES: 'cookbook_guest_staples_v2',
 } as const
 
 export const DEFAULT_FRIEND_TABOOS: string[] = []
@@ -74,34 +74,6 @@ function ensureRecipeCompat(raw: Recipe & { coverEmoji?: string }): Recipe {
     ...rest,
     ingredientBowls: batches,
   }
-}
-
-function buildGuestSandboxEvents(): MealEvent[] {
-  const today = new Date().toISOString().slice(0, 10)
-  return [
-    {
-      id: 'guest-evt-daily',
-      eventType: 'daily',
-      title: '今日家常晚餐备菜',
-      mealDate: today,
-      mealSlot: '晚餐',
-      orderedDishes: [
-        {
-          recipeId: 'demo-tomato-egg',
-          portions: 1,
-          orderedBy: '我',
-          note: '番茄多出汁拌饭',
-        },
-        {
-          recipeId: 'demo-garlic-broccoli',
-          portions: 1,
-          orderedBy: '我',
-        },
-      ],
-      status: 'open',
-      createdAt: today,
-    },
-  ]
 }
 
 export interface InviteLandingPayload {
@@ -511,9 +483,8 @@ class HybridKitchenRepository implements KitchenRepository {
   async listRecipes(): Promise<Recipe[]> {
     if (this.isGuestSandbox()) {
       const guestStored = readLocal<Recipe[] | null>(GUEST_STORAGE_KEYS.RECIPES, null)
-      if (!guestStored) {
-        writeLocal(GUEST_STORAGE_KEYS.RECIPES, DEMO_RECIPES)
-        return [...DEMO_RECIPES]
+      if (!guestStored || guestStored.length === 0) {
+        return []
       }
       return guestStored.map(r => ensureRecipeCompat(r))
     }
@@ -591,9 +562,8 @@ class HybridKitchenRepository implements KitchenRepository {
   async listFridgeItems(): Promise<FridgeItem[]> {
     if (this.isGuestSandbox()) {
       const guestFridge = readLocal<FridgeItem[] | null>(GUEST_STORAGE_KEYS.FRIDGE, null)
-      if (!guestFridge) {
-        writeLocal(GUEST_STORAGE_KEYS.FRIDGE, DEMO_FRIDGE_ITEMS)
-        return [...DEMO_FRIDGE_ITEMS]
+      if (!guestFridge || guestFridge.length === 0) {
+        return []
       }
       return guestFridge.map(item => ({
         ...item,
@@ -621,13 +591,7 @@ class HybridKitchenRepository implements KitchenRepository {
   async listEvents(): Promise<MealEvent[]> {
     if (this.isGuestSandbox()) {
       const guestEvents = readLocal<MealEvent[] | null>(GUEST_STORAGE_KEYS.EVENTS, null)
-      if (!guestEvents) {
-        const seeded = buildGuestSandboxEvents()
-        writeLocal(GUEST_STORAGE_KEYS.EVENTS, seeded)
-        writeLocal(GUEST_STORAGE_KEYS.ACTIVE_EVENT_ID, seeded[0].id)
-        return seeded
-      }
-      return guestEvents
+      return guestEvents || []
     }
 
     const cloudPull = await this.callKitchenSync({ action: 'pullAll' })

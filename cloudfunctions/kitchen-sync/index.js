@@ -551,13 +551,19 @@ async function handleAction(payload, headerUid, headerSessionToken) {
 
   if (action === 'pushEvents' && role === 'owner') {
     if (Array.isArray(payload.events)) {
-      const titles = payload.events.map(e => e?.title).filter(Boolean).join(' ')
+      const LEGACY_DEMO_EVENT_IDS = new Set(['evt-weekend-dinner', 'evt-weekday-supper'])
+      const cleanEvents = payload.events.filter(
+        e => e && !LEGACY_DEMO_EVENT_IDS.has(String(e.id || '')),
+      )
+      const titles = cleanEvents.map(e => e?.title).filter(Boolean).join(' ')
       const sec = await checkWechatContentSafety(titles, wxOpenid)
       if (!sec.pass) return { ok: false, message: sec.message }
-      state.events = payload.events
+      state.events = cleanEvents
     }
     if (payload.activeEventId !== undefined) {
-      state.activeEventId = payload.activeEventId
+      const nextId = String(payload.activeEventId || '')
+      state.activeEventId =
+        nextId === 'evt-weekend-dinner' || nextId === 'evt-weekday-supper' ? '' : nextId
     }
     await saveState(state)
     return { ok: true }
@@ -565,7 +571,10 @@ async function handleAction(payload, headerUid, headerSessionToken) {
 
   if (action === 'pushRecipes' && role === 'owner') {
     if (Array.isArray(payload.recipes)) {
-      const latest = payload.recipes[0]
+      const cleanRecipes = payload.recipes.filter(
+        r => r && !r.isPublicDemo && !String(r.id || '').startsWith('demo-'),
+      )
+      const latest = cleanRecipes[0]
       if (latest) {
         const snippet = [
           latest.title,
@@ -577,7 +586,7 @@ async function handleAction(payload, headerUid, headerSessionToken) {
         const sec = await checkWechatContentSafety(snippet, wxOpenid)
         if (!sec.pass) return { ok: false, message: sec.message }
       }
-      state.recipes = payload.recipes
+      state.recipes = cleanRecipes
       await saveState(state)
     }
     return { ok: true }

@@ -410,7 +410,7 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     expect(recipeStore.visibleRecipes.map(r => r.title)).toEqual(['外婆红烧肉'])
 
     await auth.switchRole('guest')
-    expect(recipeStore.visibleRecipes.length).toBeGreaterThanOrEqual(1)
+    expect(recipeStore.visibleRecipes).toHaveLength(0)
     await auth.switchRole('owner')
 
     // 3. Markdown 导出与 JSON 备份导入无损回环
