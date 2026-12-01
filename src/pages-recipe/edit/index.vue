@@ -569,7 +569,7 @@ async function saveRecipeForm(asDraft = false) {
           v-model="note"
           auto-height
           placeholder="心得备注（选填，如火候或口味要点）"
-          class="w-full min-h-16 bg-gray-50 rounded-2xl p-3 text-sm leading-relaxed border border-gray-200"
+          class="w-full box-border min-h-16 bg-gray-50 rounded-2xl p-3 text-sm leading-relaxed border border-gray-200"
           maxlength="500"
         />
       </view>
@@ -642,14 +642,17 @@ async function saveRecipeForm(asDraft = false) {
             :key="item.uid"
             class="flex items-center gap-2"
           >
-            <input
-              v-model="item.text"
-              placeholder="如：牛腩 600g / 生抽 1勺"
-              class="flex-1 bg-gray-50 rounded-xl px-3.5 py-2 text-base border border-gray-200 h-11"
-              @confirm="addBatchItem(batch)"
-            />
+            <view class="batch-item-box flex-1 min-w-0 bg-gray-50 rounded-xl px-3.5 py-2.5 border border-gray-200">
+              <textarea
+                v-model="item.text"
+                auto-height
+                maxlength="500"
+                placeholder="如：牛腩 600g / 生抽 1勺"
+                class="batch-item-textarea w-full text-base text-ink leading-relaxed"
+              />
+            </view>
             <view
-              class="icon-btn icon-btn--sm icon-btn--muted"
+              class="icon-btn icon-btn--sm icon-btn--muted shrink-0"
               @click="removeBatchItem(batch, iIdx)"
             >
               <AppIcon name="close" :size="16" color="#7a736e" />
@@ -727,7 +730,7 @@ async function saveRecipeForm(asDraft = false) {
           v-model="card.text"
           auto-height
           :placeholder="`第 ${idx + 1} 步做法...`"
-          class="w-full min-h-20 bg-gray-50 rounded-2xl p-3 text-base leading-relaxed border border-gray-200"
+          class="w-full box-border min-h-20 bg-gray-50 rounded-2xl p-3 text-base leading-relaxed border border-gray-200"
           maxlength="1000"
           @blur="autoDetectStepTimer(card)"
         />
@@ -853,5 +856,21 @@ async function saveRecipeForm(asDraft = false) {
 .tag-check-box.is-checked {
   background-color: #e06d3b;
   border-color: #e06d3b;
+}
+
+.batch-item-box {
+  box-sizing: border-box;
+}
+
+.batch-item-textarea {
+  width: 100%;
+  min-height: 24px;
+  line-height: 1.5;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background-color: transparent;
+  box-sizing: border-box;
+  word-break: break-word;
 }
 </style>
