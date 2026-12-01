@@ -42,9 +42,15 @@ function jumpToRecipe(t: GlobalCookingTimer) {
           </text>
         </view>
 
-        <view class="flex items-center gap-2 shrink-0">
+        <view class="flex items-center gap-1.5 shrink-0">
           <text
-            class="timer-btn px-2.5 py-1.5 rounded-lg text-sm font-semibold"
+            class="timer-btn px-2 py-1.5 rounded-lg text-sm font-semibold"
+            @click.stop="timerStore.addSeconds(t.key, -60)"
+          >
+            -1m
+          </text>
+          <text
+            class="timer-btn px-2 py-1.5 rounded-lg text-sm font-semibold"
             @click.stop="timerStore.addSeconds(t.key, 60)"
           >
             +1m

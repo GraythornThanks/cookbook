@@ -190,10 +190,11 @@ export const useTimerStore = defineStore('timer', () => {
     const target = timers.value.find(t => t.key === key)
     if (!target) return
     if (target.paused) {
-      target.remainingSec = Math.max(1, target.remainingSec + deltaSec)
+      target.remainingSec = Math.max(5, target.remainingSec + deltaSec)
     } else {
-      target.endAtMs += deltaSec * 1000
-      target.remainingSec = Math.max(1, Math.ceil((target.endAtMs - Date.now()) / 1000))
+      const now = Date.now()
+      target.endAtMs = Math.max(now + 5000, target.endAtMs + deltaSec * 1000)
+      target.remainingSec = Math.max(5, Math.ceil((target.endAtMs - now) / 1000))
     }
     persistTimers()
   }

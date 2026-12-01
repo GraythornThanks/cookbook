@@ -69,7 +69,7 @@ export interface Recipe {
   updatedAt: string
 }
 
-export type MealSlot = '早餐' | '午餐' | '晚餐' | '家宴聚餐'
+export type MealSlot = '早餐' | '午餐' | '晚餐' | '宵夜' | '家宴聚餐'
 
 export type EventStatus = 'open' | 'locked' | 'done'
 

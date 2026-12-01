@@ -4,7 +4,6 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import AppIcon from '@/components/AppIcon.vue'
 import StepFlowArrow from '@/components/StepFlowArrow.vue'
 import { useDragSort } from '@/composables/useDragSort'
-import { QUICK_BOTTLE_CONDIMENTS } from '@/core/dict/ingredients'
 import { deriveIngredientsFromBowls, extractTimerSeconds, parseRecipeText } from '@/core/parser'
 import { useRecipeStore } from '@/stores/recipe'
 import type { IngredientBowl, Recipe, RecipeStep } from '@/types/domain'
@@ -22,7 +21,6 @@ interface BatchItemRow {
 interface BatchCardDraft {
   uid: string
   name: string
-  showQuickPicker: boolean
   items: BatchItemRow[]
 }
 
@@ -45,7 +43,6 @@ const note = ref('')
 const createEmptyBatch = (): BatchCardDraft => ({
   uid: nextUid('batch'),
   name: '',
-  showQuickPicker: false,
   items: [{ uid: nextUid('item'), text: '' }],
 })
 
@@ -87,7 +84,6 @@ onLoad(async (query) => {
     batchCards.value = existing.ingredientBowls.map(b => ({
       uid: b.id || nextUid('batch'),
       name: /^(?:碗|材料)\s*\d+$/.test(b.name) ? '' : b.name,
-      showQuickPicker: false,
       items:
         b.items.length > 0
           ? b.items.map(line => ({ uid: nextUid('item'), text: line }))
@@ -172,7 +168,6 @@ function applyParsedMemo() {
     batchCards.value = parsed.ingredientBowls.map(b => ({
       uid: nextUid('batch'),
       name: /^(?:碗|材料)\s*\d+$/.test(b.name) ? '' : b.name,
-      showQuickPicker: false,
       items: b.items.map(line => ({ uid: nextUid('item'), text: line })),
     }))
   }
@@ -249,14 +244,7 @@ const stepSort = useDragSort({
 })
 
 function selectBatchNamePreset(batch: BatchCardDraft, preset: string) {
-  if (batch.name === preset) {
-    batch.name = ''
-    return
-  }
-  batch.name = preset
-  if (preset === '调料' && batch.items.every(i => !i.text.trim())) {
-    batch.showQuickPicker = true
-  }
+  batch.name = batch.name === preset ? '' : preset
 }
 
 function addBatchItem(batch: BatchCardDraft) {
@@ -269,28 +257,6 @@ function removeBatchItem(batch: BatchCardDraft, iIdx: number) {
     return
   }
   batch.items.splice(iIdx, 1)
-}
-
-function isQuickItemInBatch(batch: BatchCardDraft, name: string): boolean {
-  return batch.items.some(
-    r => r.text.trim() === name || r.text.trim().startsWith(`${name} `),
-  )
-}
-
-function toggleQuickItemInBatch(batch: BatchCardDraft, name: string) {
-  const hitIdx = batch.items.findIndex(
-    r => r.text.trim() === name || r.text.trim().startsWith(`${name} `),
-  )
-  if (hitIdx >= 0) {
-    removeBatchItem(batch, hitIdx)
-    return
-  }
-  const emptyRow = batch.items.find(r => !r.text.trim())
-  if (emptyRow) {
-    emptyRow.text = `${name} `
-  } else {
-    batch.items.push({ uid: nextUid('item'), text: `${name} ` })
-  }
 }
 
 function addStepCard() {
@@ -571,58 +537,20 @@ async function saveRecipeForm() {
           </view>
         </view>
 
-        <!-- 预设批次名 + 调料快选开关 -->
-        <view class="flex items-center justify-between gap-2 mb-3">
-          <view class="flex items-center gap-1.5 flex-wrap">
-            <text
-              v-for="preset in BATCH_NAME_PRESETS"
-              :key="preset"
-              class="px-3 py-1 rounded-full text-sm font-medium"
-              :class="
-                batch.name === preset
-                  ? 'bg-brand text-white'
-                  : 'bg-gray-100 text-ink'
-              "
-              @click="selectBatchNamePreset(batch, preset)"
-            >
-              {{ preset }}
-            </text>
-          </view>
-
-          <view
-            class="px-3 py-1 rounded-xl text-sm font-medium shrink-0 flex items-center gap-1"
+        <!-- 预设批次名 -->
+        <view class="flex items-center gap-1.5 flex-wrap mb-3">
+          <text
+            v-for="preset in BATCH_NAME_PRESETS"
+            :key="preset"
+            class="px-3 py-1 rounded-full text-sm font-medium"
             :class="
-              batch.showQuickPicker
+              batch.name === preset
                 ? 'bg-brand text-white'
                 : 'bg-gray-100 text-ink'
             "
-            @click="batch.showQuickPicker = !batch.showQuickPicker"
+            @click="selectBatchNamePreset(batch, preset)"
           >
-            <text>调料</text>
-            <AppIcon
-              :name="batch.showQuickPicker ? 'chevron-up' : 'chevron-down'"
-              :size="14"
-              :color="batch.showQuickPicker ? '#ffffff' : '#262322'"
-            />
-          </view>
-        </view>
-
-        <view
-          v-if="batch.showQuickPicker"
-          class="flex flex-wrap gap-2 mb-3 p-3 bg-gray-50 rounded-2xl"
-        >
-          <text
-            v-for="cond in QUICK_BOTTLE_CONDIMENTS"
-            :key="cond"
-            class="px-3 py-1 rounded-full text-sm font-medium"
-            :class="
-              isQuickItemInBatch(batch, cond)
-                ? 'bg-brand text-white'
-                : 'bg-white text-ink border border-gray-200'
-            "
-            @click="toggleQuickItemInBatch(batch, cond)"
-          >
-            {{ cond }}
+            {{ preset }}
           </text>
         </view>
 
@@ -733,6 +661,13 @@ async function saveRecipeForm() {
             />
           </view>
           <view class="flex items-center gap-1.5">
+            <text
+              class="text-sm px-2.5 py-1 rounded-xl font-medium"
+              :class="card.timerSeconds ? 'bg-gray-100 text-ink' : 'bg-gray-50 text-muted opacity-50'"
+              @click="adjustStepTimer(card, -30)"
+            >
+              -30s
+            </text>
             <text
               class="text-sm bg-gray-100 text-ink px-2.5 py-1 rounded-xl font-medium"
               @click="adjustStepTimer(card, 30)"

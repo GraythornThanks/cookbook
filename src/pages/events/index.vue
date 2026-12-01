@@ -18,7 +18,7 @@ const kitchenStore = useKitchenStore()
 const recipeStore = useRecipeStore()
 const timerStore = useTimerStore()
 
-const MEAL_SLOTS: MealSlot[] = ['家宴聚餐', '午餐', '晚餐', '早餐']
+const MEAL_SLOTS: MealSlot[] = ['早餐', '午餐', '晚餐', '宵夜']
 const QUICK_NOTE_PRESETS = ['少辣', '微辣', '免香菜', '免葱蒜', '多汤汁', '双倍肉'] as const
 
 const eventFilterTab = ref<'ongoing' | 'archived'>('ongoing')
@@ -31,18 +31,16 @@ const showShareModal = ref(false)
 const newTabooInput = ref('')
 
 const createDraft = reactive({
-  eventType: 'gathering' as 'gathering' | 'daily',
   title: '',
   mealDate: new Date().toISOString().slice(0, 10),
-  mealSlot: '家宴聚餐' as MealSlot,
+  mealSlot: '晚餐' as MealSlot,
   headcount: '' as number | '',
 })
 
 const editMetaDraft = reactive({
-  eventType: 'gathering' as 'gathering' | 'daily',
   title: '',
   mealDate: '',
-  mealSlot: '家宴聚餐' as MealSlot,
+  mealSlot: '晚餐' as MealSlot,
   headcount: '' as number | '',
 })
 
@@ -198,19 +196,21 @@ async function switchFilterTab(tab: 'ongoing' | 'archived') {
   }
 }
 
-function openCreatePanel() {
-  showEditMetaPanel.value = false
-  createDraft.eventType = 'gathering'
-  createDraft.title = ''
-  createDraft.mealDate = new Date().toISOString().slice(0, 10)
-  createDraft.mealSlot = '家宴聚餐'
-  createDraft.headcount = ''
-  showCreatePanel.value = !showCreatePanel.value
+function inferDefaultMealSlot(): MealSlot {
+  const hour = new Date().getHours()
+  if (hour < 10) return '早餐'
+  if (hour < 14) return '午餐'
+  if (hour < 21) return '晚餐'
+  return '宵夜'
 }
 
-function selectCreateType(type: 'gathering' | 'daily') {
-  createDraft.eventType = type
-  createDraft.mealSlot = type === 'gathering' ? '家宴聚餐' : '晚餐'
+function openCreatePanel() {
+  showEditMetaPanel.value = false
+  createDraft.title = ''
+  createDraft.mealDate = new Date().toISOString().slice(0, 10)
+  createDraft.mealSlot = inferDefaultMealSlot()
+  createDraft.headcount = ''
+  showCreatePanel.value = !showCreatePanel.value
 }
 
 function onCreateDateChange(e: { detail: { value: string } }) {
@@ -218,12 +218,13 @@ function onCreateDateChange(e: { detail: { value: string } }) {
 }
 
 async function submitCreateEvent() {
+  const head = Number(createDraft.headcount) > 0 ? Number(createDraft.headcount) : undefined
   const created = await kitchenStore.createEvent({
-    eventType: createDraft.eventType,
-    title: createDraft.title,
+    eventType: head && head > 2 ? 'gathering' : 'daily',
+    title: createDraft.title || `${createDraft.mealDate.slice(5)} ${createDraft.mealSlot}`,
     mealDate: createDraft.mealDate,
     mealSlot: createDraft.mealSlot,
-    headcount: Number(createDraft.headcount) > 0 ? Number(createDraft.headcount) : undefined,
+    headcount: head,
   })
   eventFilterTab.value = 'ongoing'
   showCreatePanel.value = false
@@ -234,10 +235,10 @@ function toggleEditMeta() {
   if (!evt.value) return
   showCreatePanel.value = false
   if (!showEditMetaPanel.value) {
-    editMetaDraft.eventType = evt.value.eventType
     editMetaDraft.title = evt.value.title
     editMetaDraft.mealDate = evt.value.mealDate
-    editMetaDraft.mealSlot = evt.value.mealSlot
+    editMetaDraft.mealSlot =
+      evt.value.mealSlot === '家宴聚餐' ? '晚餐' : evt.value.mealSlot
     editMetaDraft.headcount = evt.value.headcount ?? ''
   }
   showEditMetaPanel.value = !showEditMetaPanel.value
@@ -250,7 +251,6 @@ function onEditDateChange(e: { detail: { value: string } }) {
 async function saveEventMeta() {
   if (!evt.value) return
   await kitchenStore.updateEventMeta(evt.value.id, {
-    eventType: editMetaDraft.eventType,
     title: editMetaDraft.title,
     mealDate: editMetaDraft.mealDate,
     mealSlot: editMetaDraft.mealSlot,
@@ -511,37 +511,12 @@ function goRecipeDetail(recipeId: string) {
         <text>{{ eventFilterTab === 'archived' ? '暂无已归档饭局' : '暂无进行中的饭局，点右上角 + 创建一场吧' }}</text>
       </view>
 
-      <!-- 内联新建饭局面板 -->
+      <!-- 内联新建饭局面板（去除聚餐/备餐重复分类，仅保留标题 + 人数 + 日期 + 早/午/晚/宵夜） -->
       <view v-if="showCreatePanel" class="pt-3 border-t border-gray-100 flex flex-col gap-3">
-        <view class="flex items-center gap-2">
-          <text
-            class="flex-1 text-center py-2 rounded-xl text-sm font-semibold border"
-            :class="
-              createDraft.eventType === 'gathering'
-                ? 'bg-brandLight text-brand border-brand'
-                : 'bg-gray-50 text-muted border-gray-200'
-            "
-            @click="selectCreateType('gathering')"
-          >
-            好友聚餐
-          </text>
-          <text
-            class="flex-1 text-center py-2 rounded-xl text-sm font-semibold border"
-            :class="
-              createDraft.eventType === 'daily'
-                ? 'bg-brandLight text-brand border-brand'
-                : 'bg-gray-50 text-muted border-gray-200'
-            "
-            @click="selectCreateType('daily')"
-          >
-            日常备餐
-          </text>
-        </view>
-
         <view class="flex items-center gap-2">
           <input
             v-model="createDraft.title"
-            :placeholder="createDraft.eventType === 'gathering' ? '标题（如：周六晚小聚）' : '标题（如：快手晚餐）'"
+            placeholder="标题（选填，如：周六小聚）"
             class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3.5 text-base border border-gray-200 h-11"
           />
           <input
