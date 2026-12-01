@@ -54,6 +54,8 @@ export interface Recipe {
   coverImage?: string
   isPublicDemo: boolean
   isSignature: boolean
+  /** 是否为未完成暂存的草稿菜谱（仅填菜名即可暂存，不进入点菜池/冰箱配菜） */
+  isDraft?: boolean
   baseServings?: number
   cookMinutes?: number
   tags: string[]

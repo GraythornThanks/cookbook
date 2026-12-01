@@ -42,6 +42,10 @@ function goCreate() {
   uni.navigateTo({ url: '/pages-recipe/edit/index' })
 }
 
+function goEdit(id: string) {
+  uni.navigateTo({ url: `/pages-recipe/edit/index?id=${id}` })
+}
+
 function goTagManage() {
   uni.navigateTo({ url: '/pages-recipe/tags/index' })
 }
@@ -223,9 +227,46 @@ function rollRandomToday() {
         </scroll-view>
       </view>
 
-      <!-- 右栏：宽松大字菜谱列表 -->
+      <!-- 右栏：已完成 / 暂存草稿 分段视图 + 宽松大字菜谱列表 -->
       <scroll-view scroll-y class="recipe-pane flex-1 min-w-0">
         <view class="p-3.5 pb-10">
+          <!-- 顶部已完成 vs 暂存切换条 -->
+          <view class="flex items-center bg-white rounded-2xl p-1 mb-3 shadow-sm border border-gray-100 gap-1">
+            <view
+              class="flex-1 py-2 rounded-xl text-sm font-bold text-center flex items-center justify-center gap-1.5"
+              :class="
+                recipeStore.statusFilter === 'completed'
+                  ? 'bg-brand text-white'
+                  : 'text-muted'
+              "
+              @click="recipeStore.statusFilter = 'completed'"
+            >
+              <AppIcon
+                name="check"
+                :size="16"
+                :color="recipeStore.statusFilter === 'completed' ? '#ffffff' : '#7a736e'"
+                :stroke-width="2.4"
+              />
+              <text>已完成 ({{ recipeStore.completedRecipes.length }})</text>
+            </view>
+            <view
+              class="flex-1 py-2 rounded-xl text-sm font-bold text-center flex items-center justify-center gap-1.5"
+              :class="
+                recipeStore.statusFilter === 'draft'
+                  ? 'bg-amber-500 text-white'
+                  : 'text-muted'
+              "
+              @click="recipeStore.statusFilter = 'draft'"
+            >
+              <AppIcon
+                name="archive"
+                :size="16"
+                :color="recipeStore.statusFilter === 'draft' ? '#ffffff' : '#7a736e'"
+              />
+              <text>暂存 ({{ recipeStore.draftRecipes.length }})</text>
+            </view>
+          </view>
+
           <view
             v-if="isMultiFiltered"
             class="flex items-center justify-between bg-brandLight rounded-2xl px-3.5 py-2 mb-3 text-sm"
@@ -245,15 +286,19 @@ function rollRandomToday() {
           >
             <text class="leading-relaxed">
               {{
-                recipeStore.recipes.length === 0
-                  ? '菜本还是空白的，录入你的第一道拿手菜吧'
-                  : isMultiFiltered
-                    ? '没有同时包含所选全部标签的菜谱'
-                    : '该分类下暂无菜谱'
+                recipeStore.statusFilter === 'draft'
+                  ? recipeStore.draftRecipes.length === 0
+                    ? '暂无未完成暂存的草稿菜谱'
+                    : '该筛选条件下暂无暂存草稿'
+                  : recipeStore.completedRecipes.length === 0
+                    ? '暂无已完成菜谱，点击右上角 + 录入吧'
+                    : isMultiFiltered
+                      ? '没有同时包含所选全部标签的菜谱'
+                      : '该分类下暂无菜谱'
               }}
             </text>
             <view
-              v-if="recipeStore.recipes.length === 0 && authStore.canUseWorkspace"
+              v-if="recipeStore.completedRecipes.length === 0 && recipeStore.statusFilter === 'completed' && authStore.canUseWorkspace"
               class="icon-btn icon-btn--lg icon-btn--brand shadow"
               @click="goCreate"
             >
@@ -266,7 +311,8 @@ function rollRandomToday() {
             <view
               v-for="item in recipeStore.visibleRecipes"
               :key="item.id"
-              class="bg-white rounded-2xl px-3.5 py-3.5 shadow-sm flex items-center gap-3 border border-gray-100"
+              class="bg-white rounded-2xl px-3.5 py-3.5 shadow-sm flex items-center gap-3 border"
+              :class="item.isDraft ? 'border-amber-200' : 'border-gray-100'"
               @click="goDetail(item.id)"
             >
               <image
@@ -279,6 +325,12 @@ function rollRandomToday() {
               <view class="flex-1 min-w-0">
                 <view class="flex items-center gap-2 min-w-0">
                   <text class="text-base font-bold text-ink truncate">{{ item.title }}</text>
+                  <text
+                    v-if="item.isDraft"
+                    class="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-semibold shrink-0"
+                  >
+                    暂存
+                  </text>
                   <AppIcon
                     v-if="item.isSignature"
                     name="star-fill"
@@ -287,7 +339,13 @@ function rollRandomToday() {
                   />
                 </view>
 
-                <view v-if="item.tags.length > 0" class="flex flex-wrap gap-1.5 mt-2">
+                <view class="flex flex-wrap items-center gap-1.5 mt-2">
+                  <text
+                    v-if="item.isDraft"
+                    class="text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded-lg"
+                  >
+                    {{ item.steps.length > 0 ? `${item.steps.length}步` : '待补做法' }}
+                  </text>
                   <text
                     v-for="t in item.tags"
                     :key="t"
@@ -303,13 +361,20 @@ function rollRandomToday() {
                 </view>
               </view>
 
-              <!-- 右侧宽敞加菜圆钮 -->
+              <!-- 右侧操作钮：已完成菜谱可直接 + 点菜；暂存草稿直接点铅笔继续编辑 -->
               <view
                 v-if="authStore.canUseWorkspace"
                 class="quick-add-zone"
-                @click.stop="handleQuickOrder(item.id)"
+                @click.stop="item.isDraft ? goEdit(item.id) : handleQuickOrder(item.id)"
               >
                 <view
+                  v-if="item.isDraft"
+                  class="icon-btn icon-btn--sm icon-btn--warn"
+                >
+                  <AppIcon name="edit" :size="17" color="#b45309" />
+                </view>
+                <view
+                  v-else
                   class="quick-add-btn"
                   :class="{ 'is-ordered': kitchenStore.orderingDishIds.has(item.id) }"
                 >

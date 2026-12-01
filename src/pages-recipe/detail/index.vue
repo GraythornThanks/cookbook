@@ -127,6 +127,17 @@ function startCookingMode() {
     url: `/pages-recipe/cook/index?id=${recipe.value.id}`,
   })
 }
+
+async function handleMarkCompleted() {
+  if (!recipe.value) return
+  const ok = await recipeStore.markRecipeCompleted(recipe.value.id)
+  if (ok) {
+    recipeStore.statusFilter = 'completed'
+    uni.showToast({ title: '已移入已完成菜谱', icon: 'success' })
+  } else {
+    uni.showToast({ title: '请先补充至少 1 步做法', icon: 'none' })
+  }
+}
 </script>
 
 <template>
@@ -144,8 +155,14 @@ function startCookingMode() {
     <!-- 顶栏：大号标题 + 标签 + 右侧纯图标编辑/删除 -->
     <view class="flex items-start justify-between gap-3 mb-4">
       <view class="flex-1 min-w-0">
-        <view class="flex items-center gap-2">
+        <view class="flex items-center flex-wrap gap-2">
           <text class="text-xl font-bold text-ink leading-snug">{{ recipe.title }}</text>
+          <text
+            v-if="recipe.isDraft"
+            class="text-xs bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full font-semibold"
+          >
+            暂存草稿
+          </text>
           <AppIcon v-if="recipe.isSignature" name="star-fill" :size="18" color="#e06d3b" />
         </view>
         <view v-if="recipe.tags.length > 0" class="flex items-center flex-wrap gap-2 mt-2.5">
@@ -212,7 +229,7 @@ function startCookingMode() {
     </view>
 
     <!-- 烹饪步骤：16px 大字阅读 + 点击时间标签直接倒计时 -->
-    <view class="mb-4">
+    <view v-if="recipe.steps.length > 0" class="mb-4">
       <view class="flex items-center justify-between px-1 mb-2.5">
         <text class="text-base font-bold text-ink">步骤（{{ recipe.steps.length }}）</text>
         <view class="flex items-center gap-1 text-sm text-muted">
@@ -261,34 +278,60 @@ function startCookingMode() {
         </view>
       </view>
     </view>
+    <view
+      v-else
+      class="bg-white rounded-2xl p-8 text-center text-sm text-muted border border-amber-200 mb-4"
+    >
+      该草稿暂未填写烹饪步骤，点下方继续编辑完善吧
+    </view>
 
-    <!-- 底部宽敞悬浮操作栏 -->
+    <!-- 底部宽敞悬浮操作栏：暂存草稿态 vs 已完成菜谱态 -->
     <view class="bottom-bar fixed bottom-0 left-0 right-0 bg-white px-4 py-3 flex gap-3 border-t border-gray-100 z-10">
-      <view
-        v-if="authStore.canUseWorkspace"
-        class="flex-1 py-3 rounded-2xl font-bold text-base flex items-center justify-center gap-2"
-        :class="
-          isOrderedInActiveEvent
-            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-            : 'bg-brandLight text-brand'
-        "
-        @click="orderThisDish"
-      >
-        <AppIcon
-          :name="isOrderedInActiveEvent ? 'check' : 'plus'"
-          :size="20"
-          :color="isOrderedInActiveEvent ? '#047857' : '#e06d3b'"
-          :stroke-width="2.4"
-        />
-        <text>{{ isOrderedInActiveEvent ? '已在菜单' : '加入菜单' }}</text>
-      </view>
-      <view
-        class="flex-1 bg-brand text-white py-3 rounded-2xl font-bold text-base flex items-center justify-center gap-2 shadow-sm"
-        @click="startCookingMode"
-      >
-        <AppIcon name="pot" :size="20" color="#ffffff" />
-        <text>跟做</text>
-      </view>
+      <template v-if="recipe.isDraft">
+        <view
+          class="flex-1 bg-brandLight text-brand py-3 rounded-2xl font-bold text-base flex items-center justify-center gap-2"
+          @click="goEditRecipe"
+        >
+          <AppIcon name="edit" :size="20" color="#e06d3b" />
+          <text>继续完善</text>
+        </view>
+        <view
+          v-if="recipe.steps.length > 0"
+          class="flex-1 bg-brand text-white py-3 rounded-2xl font-bold text-base flex items-center justify-center gap-2 shadow-sm"
+          @click="handleMarkCompleted"
+        >
+          <AppIcon name="check" :size="20" color="#ffffff" :stroke-width="2.4" />
+          <text>设为完成</text>
+        </view>
+      </template>
+
+      <template v-else>
+        <view
+          v-if="authStore.canUseWorkspace"
+          class="flex-1 py-3 rounded-2xl font-bold text-base flex items-center justify-center gap-2"
+          :class="
+            isOrderedInActiveEvent
+              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+              : 'bg-brandLight text-brand'
+          "
+          @click="orderThisDish"
+        >
+          <AppIcon
+            :name="isOrderedInActiveEvent ? 'check' : 'plus'"
+            :size="20"
+            :color="isOrderedInActiveEvent ? '#047857' : '#e06d3b'"
+            :stroke-width="2.4"
+          />
+          <text>{{ isOrderedInActiveEvent ? '已在菜单' : '加入菜单' }}</text>
+        </view>
+        <view
+          class="flex-1 bg-brand text-white py-3 rounded-2xl font-bold text-base flex items-center justify-center gap-2 shadow-sm"
+          @click="startCookingMode"
+        >
+          <AppIcon name="pot" :size="20" color="#ffffff" />
+          <text>跟做</text>
+        </view>
+      </template>
     </view>
   </view>
 </template>

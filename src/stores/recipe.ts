@@ -14,6 +14,7 @@ export const useRecipeStore = defineStore('recipe', () => {
   const recipes = ref<Recipe[]>([])
   const managedTags = ref<string[]>([])
   const hideDemoRecipes = ref(false)
+  const statusFilter = ref<'completed' | 'draft'>('completed')
   const keyword = ref('')
   const selectedFilterTags = ref<string[]>([])
   const onlySignature = ref(false)
@@ -21,19 +22,26 @@ export const useRecipeStore = defineStore('recipe', () => {
 
   const authStore = useAuthStore()
 
-  // 按角色与「隐藏示例菜」开关过滤后的可浏览菜谱池（guest 态已物理隔离在独立本地沙盒键空间内）
-  const browseableRecipes = computed(() => {
+  // 已完成的正式菜谱池（进入点菜池、群友受邀页、随机抽菜与冰箱配菜）
+  const completedRecipes = computed(() => {
+    const nonDraft = recipes.value.filter(r => !r.isDraft)
     if (authStore.role === 'guest') {
-      return recipes.value
+      return nonDraft
     }
     if (hideDemoRecipes.value) {
-      return recipes.value.filter(r => !r.isPublicDemo)
+      return nonDraft.filter(r => !r.isPublicDemo)
     }
-    return recipes.value
+    return nonDraft
   })
 
+  // 未完成暂存的草稿菜谱池
+  const draftRecipes = computed(() => recipes.value.filter(r => Boolean(r.isDraft)))
+
+  const browseableRecipes = computed(() => completedRecipes.value)
+
   const visibleRecipes = computed(() => {
-    const base = browseableRecipes.value
+    const base =
+      statusFilter.value === 'draft' ? draftRecipes.value : completedRecipes.value
 
     const kw = keyword.value.trim().toLowerCase()
     const normKw = kw ? normalizeIngredient(kw).standardName.toLowerCase() : ''
@@ -67,7 +75,8 @@ export const useRecipeStore = defineStore('recipe', () => {
   const allIngredientTags = computed(() => {
     const ordered: string[] = [...managedTags.value]
     const set = new Set(ordered)
-    for (const r of browseableRecipes.value) {
+    const pool = statusFilter.value === 'draft' ? draftRecipes.value : completedRecipes.value
+    for (const r of pool) {
       for (const t of r.tags) {
         if (!set.has(t)) {
           set.add(t)
@@ -220,6 +229,18 @@ export const useRecipeStore = defineStore('recipe', () => {
     recipes.value = await repository.listRecipes()
   }
 
+  async function markRecipeCompleted(id: string): Promise<boolean> {
+    const target = recipes.value.find(r => r.id === id)
+    if (!target || target.steps.length === 0) return false
+    const updated: Recipe = {
+      ...target,
+      isDraft: false,
+      updatedAt: new Date().toISOString().slice(0, 10),
+    }
+    await upsertRecipe(updated)
+    return true
+  }
+
   function getRecipeCountByTag(tagName: string): number {
     return recipes.value.filter(r => r.tags.includes(tagName)).length
   }
@@ -311,13 +332,17 @@ export const useRecipeStore = defineStore('recipe', () => {
   }
 
   function pickRandomCombo(): Recipe[] {
-    const pool = visibleRecipes.value.length > 0 ? visibleRecipes.value : browseableRecipes.value
+    const activeCompleted = visibleRecipes.value.filter(r => !r.isDraft)
+    const pool = activeCompleted.length > 0 ? activeCompleted : browseableRecipes.value
     const shuffled = [...pool].sort(() => Math.random() - 0.5)
     return shuffled.slice(0, 2)
   }
 
   return {
     recipes,
+    completedRecipes,
+    draftRecipes,
+    statusFilter,
     managedTags,
     hideDemoRecipes,
     browseableRecipes,
@@ -337,6 +362,7 @@ export const useRecipeStore = defineStore('recipe', () => {
     getById,
     upsertRecipe,
     removeRecipe,
+    markRecipeCompleted,
     getRecipeCountByTag,
     addManagedTag,
     renameManagedTag,

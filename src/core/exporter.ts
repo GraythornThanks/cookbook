@@ -22,7 +22,8 @@ export function formatRecipesToMarkdown(recipes: Recipe[]): string {
   const sections = recipes.map((r) => {
     const lines: string[] = []
     const sigBadge = r.isSignature ? ' `招牌`' : ''
-    lines.push(`## ${r.title}${sigBadge}`)
+    const draftBadge = r.isDraft ? ' `暂存`' : ''
+    lines.push(`## ${r.title}${sigBadge}${draftBadge}`)
     lines.push('')
 
     if (r.tags && r.tags.length > 0) {
@@ -141,13 +142,14 @@ export function parseBackupPayload(rawText: string): {
           .filter(s => Boolean(s.text))
       : []
 
-    if (steps.length === 0) continue
+    const isDraft = Boolean(item.isDraft) || steps.length === 0
 
     validRecipes.push({
       id: String(item.id || `imp-${Date.now()}-${i}`),
       title: String(item.title).trim(),
       coverImage: typeof item.coverImage === 'string' && item.coverImage ? item.coverImage : undefined,
       isPublicDemo: Boolean(item.isPublicDemo),
+      isDraft: isDraft || undefined,
       isSignature: Boolean(item.isSignature),
       tags: Array.isArray(item.tags) ? item.tags.map(t => String(t).trim()).filter(Boolean) : [],
       ingredientBowls: bowls,
@@ -159,7 +161,7 @@ export function parseBackupPayload(rawText: string): {
   }
 
   if (validRecipes.length === 0) {
-    return { ok: false, message: 'JSON 中没有包含有效步骤的菜谱记录', recipes: [] }
+    return { ok: false, message: 'JSON 中没有找到有效的菜谱记录', recipes: [] }
   }
 
   const bundleObj = (!Array.isArray(parsed) && parsed && typeof parsed === 'object')

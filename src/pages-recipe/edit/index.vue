@@ -295,7 +295,7 @@ function formatTimerHint(sec: number | ''): string {
   return `${s}秒`
 }
 
-async function saveRecipeForm() {
+async function saveRecipeForm(asDraft = false) {
   if (!title.value.trim()) {
     uni.showToast({ title: '请填写菜谱名称', icon: 'none' })
     return
@@ -321,8 +321,8 @@ async function saveRecipeForm() {
       timerSeconds: c.timerSeconds,
     }))
 
-  if (validSteps.length === 0) {
-    uni.showToast({ title: '请至少填写 1 步做法', icon: 'none' })
+  if (!asDraft && validSteps.length === 0) {
+    uni.showToast({ title: '步骤尚未写完，可先点左侧「暂存」', icon: 'none' })
     return
   }
 
@@ -334,6 +334,7 @@ async function saveRecipeForm() {
     title: title.value.trim(),
     coverImage: coverImage.value || undefined,
     isPublicDemo: prev?.isPublicDemo ?? false,
+    isDraft: asDraft,
     isSignature: isSignature.value,
     tags: [...selectedTags.value],
     ingredientBowls: validBatches,
@@ -344,7 +345,11 @@ async function saveRecipeForm() {
   }
 
   await recipeStore.upsertRecipe(payload)
-  uni.showToast({ title: isEditMode.value ? '已保存' : '已收入菜本', icon: 'success' })
+  recipeStore.statusFilter = asDraft ? 'draft' : 'completed'
+  uni.showToast({
+    title: asDraft ? '已暂存草稿' : isEditMode.value ? '已保存完成' : '已收入已完成菜谱',
+    icon: 'success',
+  })
   setTimeout(() => {
     uni.navigateBack()
   }, 350)
@@ -705,14 +710,21 @@ async function saveRecipeForm() {
       </view>
     </view>
 
-    <!-- 底部悬浮保存栏 -->
-    <view class="save-bar fixed bottom-0 left-0 right-0 bg-white px-4 py-3 border-t border-gray-100 z-10">
+    <!-- 底部悬浮双按钮栏：暂存未完成草稿 vs 保存为已完成正式菜谱 -->
+    <view class="save-bar fixed bottom-0 left-0 right-0 bg-white px-4 py-3 border-t border-gray-100 flex gap-3 z-10">
       <view
-        class="bg-brand text-white py-3.5 rounded-2xl font-bold text-base shadow flex items-center justify-center gap-2"
-        @click="saveRecipeForm"
+        class="flex-1 bg-amber-50 text-amber-800 border border-amber-200 py-3.5 rounded-2xl font-bold text-base flex items-center justify-center gap-2"
+        @click="saveRecipeForm(true)"
+      >
+        <AppIcon name="archive" :size="20" color="#92400e" />
+        <text>暂存</text>
+      </view>
+      <view
+        class="flex-2 bg-brand text-white py-3.5 rounded-2xl font-bold text-base shadow flex items-center justify-center gap-2 px-4"
+        @click="saveRecipeForm(false)"
       >
         <AppIcon name="check" :size="22" color="#ffffff" :stroke-width="2.5" />
-        <text>保存</text>
+        <text>完成</text>
       </view>
     </view>
   </view>

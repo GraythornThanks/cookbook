@@ -488,4 +488,68 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     expect(auth.tabooGroups[1].person).toBe('小美')
     expect(auth.tabooGroups[1].items.map(i => i.label)).toEqual(['葱', '姜'])
   })
+
+  it('distinguishes completed recipes from unfinished saved drafts across browse, backup, and completion', async () => {
+    const mem = new Map<string, string>()
+    ;(globalThis as unknown as { uni: unknown }).uni = {
+      getStorageSync: (k: string) => mem.get(k) || '',
+      setStorageSync: (k: string, v: string) => mem.set(k, v),
+    }
+
+    setActivePinia(createPinia())
+    const recipeStore = useRecipeStore()
+    await recipeStore.ensureLoaded()
+
+    // 1. 仅录入菜名、0 步骤暂存草稿
+    await recipeStore.upsertRecipe({
+      id: 'draft-1',
+      title: '待试做砂锅焗鱼头',
+      isPublicDemo: false,
+      isSignature: false,
+      isDraft: true,
+      tags: ['鱼'],
+      ingredientBowls: [],
+      condiments: [],
+      ingredients: [],
+      steps: [],
+      note: '先记个菜名周末再补步骤',
+      updatedAt: '2026-12-01',
+    })
+
+    expect(recipeStore.draftRecipes.map(r => r.id)).toContain('draft-1')
+    expect(recipeStore.completedRecipes.map(r => r.id)).not.toContain('draft-1')
+    expect(recipeStore.browseableRecipes.map(r => r.id)).not.toContain('draft-1')
+
+    // 默认「已完成」视图不混入暂存草稿；切到「暂存」视图可见
+    expect(recipeStore.statusFilter).toBe('completed')
+    expect(recipeStore.visibleRecipes.map(r => r.id)).not.toContain('draft-1')
+    recipeStore.statusFilter = 'draft'
+    expect(recipeStore.visibleRecipes.map(r => r.id)).toContain('draft-1')
+
+    // 2. JSON 备份与恢复保留 0 步骤暂存草稿，Markdown 导出带 `暂存` 标记
+    const jsonText = buildFullBackupJson({
+      recipes: recipeStore.recipes,
+      tags: recipeStore.managedTags,
+      pantryStaples: [],
+      friendTaboos: [],
+    })
+    const parsed = parseBackupPayload(jsonText)
+    expect(parsed.ok).toBe(true)
+    const importedDraft = parsed.recipes.find(r => r.id === 'draft-1')
+    expect(importedDraft?.isDraft).toBe(true)
+    expect(importedDraft?.steps).toHaveLength(0)
+
+    const md = formatRecipesToMarkdown(recipeStore.draftRecipes)
+    expect(md).toContain('`暂存`')
+
+    // 3. 0 步骤时不可直接设为完成；补充步骤后设为完成自动归入已完成菜谱
+    expect(await recipeStore.markRecipeCompleted('draft-1')).toBe(false)
+    await recipeStore.upsertRecipe({
+      ...recipeStore.getById('draft-1')!,
+      steps: [{ stepNo: 1, text: '砂锅爆香姜蒜葱头，铺鱼头焗 10 分钟。', timerSeconds: 600 }],
+    })
+    expect(await recipeStore.markRecipeCompleted('draft-1')).toBe(true)
+    expect(recipeStore.draftRecipes.map(r => r.id)).not.toContain('draft-1')
+    expect(recipeStore.completedRecipes.map(r => r.id)).toContain('draft-1')
+  })
 })
