@@ -1,4 +1,9 @@
-import { DEFAULT_PANTRY_STAPLES, inferDefaultStorageZone } from '@/core/dict/ingredients'
+import {
+  AISLE_ORDER,
+  DEFAULT_PANTRY_STAPLES,
+  inferDefaultStorageZone,
+  QUICK_SHOPPING_MISC,
+} from '@/core/dict/ingredients'
 import { legacyIngredientsToBowls } from '@/core/parser'
 import { INITIAL_RECIPE_TAGS } from '@/core/seed/demoRecipes'
 import type { FridgeItem, MealEvent, Recipe, ShoppingItem, UserRole } from '@/types/domain'
@@ -12,6 +17,8 @@ export const STORAGE_KEYS = {
   ACTIVE_EVENT_ID: 'cookbook_active_event_id_v5',
   TABOOS: 'cookbook_friend_taboos_v5',
   PANTRY_STAPLES: 'cookbook_pantry_staples_v1',
+  QUICK_MISC: 'cookbook_quick_misc_v1',
+  AISLES: 'cookbook_aisles_v1',
   HIDE_DEMOS: 'cookbook_hide_demos_v1',
   INVITE_TOKEN: 'cookbook_invite_token_v1',
   OWNER_CLAIM_CODE: 'cookbook_owner_claim_code_v1',
@@ -30,6 +37,8 @@ export const GUEST_STORAGE_KEYS = {
   ACTIVE_EVENT_ID: 'cookbook_guest_active_event_id_v2',
   TABOOS: 'cookbook_guest_taboos_v2',
   PANTRY_STAPLES: 'cookbook_guest_staples_v2',
+  QUICK_MISC: 'cookbook_guest_quick_misc_v1',
+  AISLES: 'cookbook_guest_aisles_v1',
 } as const
 
 export const DEFAULT_FRIEND_TABOOS: string[] = []
@@ -116,6 +125,10 @@ export interface KitchenRepository {
   saveFriendTaboos(taboos: string[]): Promise<void>
   listPantryStaples(): Promise<string[]>
   savePantryStaples(staples: string[]): Promise<void>
+  listQuickMiscItems(): Promise<string[]>
+  saveQuickMiscItems(items: string[]): Promise<void>
+  listAisleCategories(): Promise<string[]>
+  saveAisleCategories(categories: string[]): Promise<void>
   getHideDemoRecipes(): Promise<boolean>
   saveHideDemoRecipes(hide: boolean): Promise<void>
   listTags(): Promise<string[]>
@@ -450,6 +463,44 @@ class HybridKitchenRepository implements KitchenRepository {
     await this.callKitchenSync({ action: 'pushSpaceMeta', pantryStaples: staples })
   }
 
+  async listQuickMiscItems(): Promise<string[]> {
+    const key = this.isGuestSandbox() ? GUEST_STORAGE_KEYS.QUICK_MISC : STORAGE_KEYS.QUICK_MISC
+    const stored = readLocal<string[] | null>(key, null)
+    if (!stored) {
+      writeLocal(key, QUICK_SHOPPING_MISC)
+      return [...QUICK_SHOPPING_MISC]
+    }
+    return stored
+  }
+
+  async saveQuickMiscItems(items: string[]): Promise<void> {
+    if (this.isGuestSandbox()) {
+      writeLocal(GUEST_STORAGE_KEYS.QUICK_MISC, items)
+      return
+    }
+    writeLocal(STORAGE_KEYS.QUICK_MISC, items)
+    await this.callKitchenSync({ action: 'pushSpaceMeta', quickMiscItems: items })
+  }
+
+  async listAisleCategories(): Promise<string[]> {
+    const key = this.isGuestSandbox() ? GUEST_STORAGE_KEYS.AISLES : STORAGE_KEYS.AISLES
+    const stored = readLocal<string[] | null>(key, null)
+    if (!stored || stored.length === 0) {
+      writeLocal(key, AISLE_ORDER)
+      return [...AISLE_ORDER]
+    }
+    return stored
+  }
+
+  async saveAisleCategories(categories: string[]): Promise<void> {
+    if (this.isGuestSandbox()) {
+      writeLocal(GUEST_STORAGE_KEYS.AISLES, categories)
+      return
+    }
+    writeLocal(STORAGE_KEYS.AISLES, categories)
+    await this.callKitchenSync({ action: 'pushSpaceMeta', aisleCategories: categories })
+  }
+
   async getHideDemoRecipes(): Promise<boolean> {
     return Boolean(readLocal<boolean>(STORAGE_KEYS.HIDE_DEMOS, false))
   }
@@ -493,6 +544,12 @@ class HybridKitchenRepository implements KitchenRepository {
     if (cloudPull?.ok && cloudPull.role !== 'guest') {
       if (Array.isArray(cloudPull.pantryStaples)) {
         writeLocal(STORAGE_KEYS.PANTRY_STAPLES, cloudPull.pantryStaples)
+      }
+      if (Array.isArray(cloudPull.quickMiscItems)) {
+        writeLocal(STORAGE_KEYS.QUICK_MISC, cloudPull.quickMiscItems)
+      }
+      if (Array.isArray(cloudPull.aisleCategories) && cloudPull.aisleCategories.length > 0) {
+        writeLocal(STORAGE_KEYS.AISLES, cloudPull.aisleCategories)
       }
       if (typeof cloudPull.hideDemoRecipes === 'boolean') {
         writeLocal(STORAGE_KEYS.HIDE_DEMOS, cloudPull.hideDemoRecipes)

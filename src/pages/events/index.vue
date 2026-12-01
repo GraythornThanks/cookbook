@@ -28,7 +28,8 @@ const showTabooPanel = ref(false)
 const showMenuDrawer = ref(false)
 const showShareModal = ref(false)
 
-const newTabooInput = ref('')
+const newTabooPerson = ref('')
+const newTabooReason = ref('')
 
 const createDraft = reactive({
   title: '',
@@ -322,10 +323,15 @@ function confirmDeleteCurrentEvent() {
 }
 
 async function handleAddTaboo() {
-  const ok = await authStore.addFriendTaboo(newTabooInput.value)
-  if (ok) {
-    newTabooInput.value = ''
-  } else if (newTabooInput.value.trim()) {
+  if (!newTabooReason.value.trim()) {
+    uni.showToast({ title: '请填写具体忌口', icon: 'none' })
+    return
+  }
+  const person = newTabooPerson.value.trim() || '好友'
+  const added = await authStore.addPersonTaboos(person, newTabooReason.value)
+  if (added > 0) {
+    newTabooReason.value = ''
+  } else {
     uni.showToast({ title: '该忌口已存在', icon: 'none' })
   }
 }
@@ -748,8 +754,10 @@ function goRecipeDetail(recipeId: string) {
           <AppIcon name="alert" :size="16" color="#7a736e" />
           <text class="truncate">
             {{
-              authStore.friendTaboos.length > 0
-                ? authStore.friendTaboos.join('；')
+              authStore.tabooGroups.length > 0
+                ? authStore.tabooGroups
+                    .map(g => `${g.person}：${g.items.map(i => i.label).join('、')}`)
+                    .join('；')
                 : '暂无忌口记录'
             }}
           </text>
@@ -762,26 +770,56 @@ function goRecipeDetail(recipeId: string) {
         />
       </view>
 
-      <!-- 展开式忌口快编区 -->
+      <!-- 展开式忌口快编区（按人名归组 + 人名与忌口分离输入） -->
       <view
         v-if="showTabooPanel"
         class="p-3 bg-gray-50 rounded-2xl border border-gray-200 flex flex-col gap-2.5"
       >
-        <view v-if="authStore.friendTaboos.length > 0" class="flex flex-wrap gap-2">
+        <view v-if="authStore.tabooGroups.length > 0" class="flex flex-col gap-2">
           <view
-            v-for="rule in authStore.friendTaboos"
-            :key="rule"
-            class="inline-flex items-center gap-1.5 bg-white border border-gray-200 rounded-full px-3 py-1 text-sm text-ink"
-            @click="authStore.canOrder && authStore.removeFriendTaboo(rule)"
+            v-for="group in authStore.tabooGroups"
+            :key="group.person"
+            class="bg-white rounded-xl px-3 py-2 border border-gray-200 flex items-start gap-2"
           >
-            <text>{{ rule }}</text>
-            <AppIcon v-if="authStore.canOrder" name="close" :size="14" color="#7a736e" />
+            <view
+              class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-sm font-bold shrink-0"
+              :class="
+                newTabooPerson.trim() === group.person
+                  ? 'bg-brand text-white'
+                  : 'bg-gray-100 text-ink'
+              "
+              @click="newTabooPerson = group.person"
+            >
+              <AppIcon
+                name="user"
+                :size="13"
+                :color="newTabooPerson.trim() === group.person ? '#ffffff' : '#e06d3b'"
+              />
+              <text>{{ group.person }}</text>
+            </view>
+            <view class="flex flex-wrap gap-1.5 flex-1">
+              <view
+                v-for="it in group.items"
+                :key="it.raw"
+                class="inline-flex items-center gap-1 bg-amber-50 text-amber-800 border border-amber-200 rounded-full px-2.5 py-0.5 text-sm"
+                @click="authStore.canOrder && authStore.removeFriendTaboo(it.raw)"
+              >
+                <text>{{ it.label }}</text>
+                <AppIcon v-if="authStore.canOrder" name="close" :size="13" color="#92400e" />
+              </view>
+            </view>
           </view>
         </view>
         <view v-if="authStore.canOrder" class="flex items-center gap-2">
           <input
-            v-model="newTabooInput"
-            placeholder="如：小美：不吃辣"
+            v-model="newTabooPerson"
+            placeholder="人名"
+            class="w-24 bg-white rounded-xl px-2.5 text-sm border border-gray-200 h-10 shrink-0 font-medium"
+            maxlength="10"
+          />
+          <input
+            v-model="newTabooReason"
+            placeholder="忌口(如：香菜 葱)"
             class="flex-1 min-w-0 bg-white rounded-xl px-3 text-sm border border-gray-200 h-10"
             @confirm="handleAddTaboo"
           />

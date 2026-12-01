@@ -29,7 +29,8 @@ const showPasscodeEdit = ref(false)
 const newPasscodeInput = ref('')
 
 const stapleInput = ref('')
-const tabooInput = ref('')
+const tabooPersonInput = ref('')
+const tabooReasonInput = ref('')
 
 const showImportPanel = ref(false)
 const importJsonText = ref('')
@@ -151,12 +152,21 @@ function confirmResetStaples() {
   })
 }
 
+function selectTabooPerson(person: string) {
+  tabooPersonInput.value = person
+}
+
 async function handleAddTaboo() {
-  const ok = await authStore.addFriendTaboo(tabooInput.value)
-  if (ok) {
-    tabooInput.value = ''
-  } else if (tabooInput.value.trim()) {
-    uni.showToast({ title: '该忌口已存在', icon: 'none' })
+  if (!tabooReasonInput.value.trim()) {
+    uni.showToast({ title: '请填写具体忌口', icon: 'none' })
+    return
+  }
+  const person = tabooPersonInput.value.trim() || '好友'
+  const added = await authStore.addPersonTaboos(person, tabooReasonInput.value)
+  if (added > 0) {
+    tabooReasonInput.value = ''
+  } else {
+    uni.showToast({ title: '该忌口已记录', icon: 'none' })
   }
 }
 
@@ -256,7 +266,7 @@ function confirmReplaceImport() {
         <view class="flex items-center gap-2.5 min-w-0">
           <AppIcon name="cloud" :size="22" :color="isCloudOnline ? '#059669' : '#7a736e'" />
           <text class="text-base font-bold text-ink">主理人</text>
-          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.5</text>
+          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.6</text>
         </view>
 
         <view class="flex items-center gap-2 shrink-0">
@@ -324,7 +334,7 @@ function confirmReplaceImport() {
         <view class="flex items-center gap-2.5 min-w-0">
           <AppIcon name="cloud" :size="20" color="#7a736e" />
           <text class="text-base font-bold text-ink">本机离线模式</text>
-          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.5</text>
+          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.6</text>
         </view>
         <view class="icon-btn icon-btn--sm icon-btn--soft">
           <AppIcon name="key" :size="17" color="#e06d3b" />
@@ -428,31 +438,65 @@ function confirmReplaceImport() {
       </view>
     </view>
 
-    <!-- 卡片 4：饮食忌口档案 -->
-    <view class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 flex flex-col gap-3">
-      <view class="flex items-center gap-2">
-        <AppIcon name="alert" :size="19" color="#d97706" />
-        <text class="text-base font-bold text-ink">
-          忌口档案（{{ authStore.friendTaboos.length }}）
-        </text>
-      </view>
-
-      <view v-if="authStore.friendTaboos.length > 0" class="flex flex-wrap gap-2">
-        <view
-          v-for="t in authStore.friendTaboos"
-          :key="t"
-          class="inline-flex items-center gap-1.5 text-sm bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1 rounded-full"
-          @click="authStore.removeFriendTaboo(t)"
-        >
-          <text>{{ t }}</text>
-          <AppIcon name="close" :size="14" color="#92400e" />
+    <!-- 卡片 4：饮食忌口档案（按人名分组展示 + 人名与具体忌口分离填写） -->
+    <view class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 flex flex-col gap-3.5">
+      <view class="flex items-center justify-between gap-2">
+        <view class="flex items-center gap-2">
+          <AppIcon name="alert" :size="19" color="#d97706" />
+          <text class="text-base font-bold text-ink">
+            忌口档案（{{ authStore.tabooGroups.length }}人 · {{ authStore.friendTaboos.length }}项）
+          </text>
         </view>
       </view>
 
-      <view class="flex items-center gap-2.5">
+      <view v-if="authStore.tabooGroups.length > 0" class="flex flex-col gap-2.5">
+        <view
+          v-for="group in authStore.tabooGroups"
+          :key="group.person"
+          class="bg-gray-50 rounded-2xl px-3.5 py-2.5 border border-gray-100 flex items-start gap-2.5"
+        >
+          <view
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-sm font-bold shrink-0"
+            :class="
+              tabooPersonInput.trim() === group.person
+                ? 'bg-brand text-white'
+                : 'bg-white text-ink border border-gray-200'
+            "
+            @click="selectTabooPerson(group.person)"
+          >
+            <AppIcon
+              name="user"
+              :size="14"
+              :color="tabooPersonInput.trim() === group.person ? '#ffffff' : '#e06d3b'"
+            />
+            <text>{{ group.person }}</text>
+          </view>
+
+          <view class="flex flex-wrap gap-2 flex-1 pt-0.5">
+            <view
+              v-for="it in group.items"
+              :key="it.raw"
+              class="inline-flex items-center gap-1.5 text-sm bg-amber-50 text-amber-800 border border-amber-200 px-3 py-0.5 rounded-full"
+              @click="authStore.removeFriendTaboo(it.raw)"
+            >
+              <text>{{ it.label }}</text>
+              <AppIcon name="close" :size="13" color="#92400e" />
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 人名 + 具体忌口分离双输入栏 -->
+      <view class="flex items-center gap-2">
         <input
-          v-model="tabooInput"
-          placeholder="如：小美：不吃辣"
+          v-model="tabooPersonInput"
+          placeholder="人名(如小帅)"
+          class="w-28 bg-gray-50 rounded-2xl px-3 text-base border border-gray-200 h-11 shrink-0 font-medium"
+          maxlength="10"
+        />
+        <input
+          v-model="tabooReasonInput"
+          placeholder="忌口(如：香菜 葱)"
           class="flex-1 min-w-0 bg-gray-50 rounded-2xl px-3.5 text-base border border-gray-200 h-11"
           @confirm="handleAddTaboo"
         />

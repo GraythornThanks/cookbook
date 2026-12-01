@@ -183,6 +183,8 @@ function createInitialState() {
     inviteToken: genToken('inv'),
     friendTaboos: [],
     pantryStaples: null,
+    quickMiscItems: null,
+    aisleCategories: null,
     hideDemoRecipes: false,
     tags: [],
     recipes: [],
@@ -521,6 +523,8 @@ async function handleAction(payload, headerUid, headerSessionToken) {
         ownerClaimCode: '',
         friendTaboos: [],
         pantryStaples: null,
+        quickMiscItems: null,
+        aisleCategories: null,
         hideDemoRecipes: false,
         tags: [],
         recipes: [],
@@ -538,6 +542,8 @@ async function handleAction(payload, headerUid, headerSessionToken) {
       ownerClaimCode: role === 'owner' ? state.ownerClaimCode : '',
       friendTaboos: state.friendTaboos || [],
       pantryStaples: role === 'owner' ? state.pantryStaples || null : null,
+      quickMiscItems: role === 'owner' ? state.quickMiscItems || null : null,
+      aisleCategories: role === 'owner' ? state.aisleCategories || null : null,
       hideDemoRecipes: Boolean(state.hideDemoRecipes),
       tags: state.tags || [],
       recipes: allRecipes,
@@ -596,6 +602,8 @@ async function handleAction(payload, headerUid, headerSessionToken) {
     const sample = [
       ...(Array.isArray(payload.friendTaboos) ? payload.friendTaboos : []),
       ...(Array.isArray(payload.tags) ? payload.tags : []),
+      ...(Array.isArray(payload.quickMiscItems) ? payload.quickMiscItems : []),
+      ...(Array.isArray(payload.aisleCategories) ? payload.aisleCategories : []),
     ].join(' ')
     if (sample) {
       const sec = await checkWechatContentSafety(sample, wxOpenid)
@@ -608,6 +616,8 @@ async function handleAction(payload, headerUid, headerSessionToken) {
     if (role === 'owner') {
       if (Array.isArray(payload.tags)) state.tags = payload.tags
       if (Array.isArray(payload.pantryStaples)) state.pantryStaples = payload.pantryStaples
+      if (Array.isArray(payload.quickMiscItems)) state.quickMiscItems = payload.quickMiscItems
+      if (Array.isArray(payload.aisleCategories)) state.aisleCategories = payload.aisleCategories
       if (typeof payload.hideDemoRecipes === 'boolean') {
         state.hideDemoRecipes = payload.hideDemoRecipes
       }

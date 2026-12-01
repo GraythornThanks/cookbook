@@ -439,8 +439,12 @@ async function submitOwnerLogin() {
             <AppIcon name="check" :size="18" color="#ffffff" :stroke-width="2.4" />
           </view>
         </view>
-        <view v-if="authStore.friendTaboos.length > 0" class="text-sm text-amber-800">
-          {{ authStore.friendTaboos.join('；') }}
+        <view v-if="authStore.tabooGroups.length > 0" class="text-sm text-amber-800 leading-relaxed">
+          {{
+            authStore.tabooGroups
+              .map(g => `${g.person}：${g.items.map(i => i.label).join('、')}`)
+              .join('；')
+          }}
         </view>
       </view>
 

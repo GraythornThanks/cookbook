@@ -4,11 +4,10 @@ import { onShow } from '@dcloudio/uni-app'
 import { deviceAdapter } from '@/adapters/device'
 import AppIcon from '@/components/AppIcon.vue'
 import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
+import { useDragSort } from '@/composables/useDragSort'
 import {
-  AISLE_ORDER,
   normalizeIngredient,
   QUICK_FRIDGE_PICKS,
-  QUICK_SHOPPING_MISC,
 } from '@/core/dict/ingredients'
 import { useAuthStore } from '@/stores/auth'
 import { useKitchenStore } from '@/stores/kitchen'
@@ -30,6 +29,31 @@ const shopEditDraft = reactive({
   standardName: '',
   displayAmount: '',
   category: '蔬果区' as AisleCategory,
+})
+
+// 随手添项预备词编辑状态
+const editingQuickMisc = ref(false)
+const newQuickMiscInput = ref('')
+const renamingQuickMisc = ref('')
+const renameQuickMiscDraft = ref('')
+
+// 购物区域（蔬果区等）自定义管理状态
+const showAisleManager = ref(false)
+const newAisleInput = ref('')
+const renamingAisle = ref('')
+const renameAisleDraft = ref('')
+
+const aisleSort = useDragSort({
+  selector: '.aisle-drag-item',
+  gap: 10,
+  defaultHeight: 54,
+  getList: () => kitchenStore.aisleCategories,
+  onSwap: (fromIdx, toIdx) => {
+    kitchenStore.swapAisleCategory(fromIdx, toIdx)
+  },
+  onDrop: async () => {
+    await kitchenStore.persistAisleCategories()
+  },
 })
 
 const selectedZone = ref<StorageZone>('冷藏')
@@ -84,10 +108,92 @@ async function submitManualShopItem() {
 }
 
 async function quickAddMiscChip(label: string) {
+  if (editingQuickMisc.value) {
+    renamingQuickMisc.value = label
+    renameQuickMiscDraft.value = label
+    return
+  }
   const added = await kitchenStore.addManualShoppingItem(label)
   if (added) {
     uni.showToast({ title: `已添加「${added.standardName}」`, icon: 'none' })
   }
+}
+
+async function handleAddQuickMiscOption() {
+  const clean = newQuickMiscInput.value.trim()
+  if (!clean) return
+  const ok = await kitchenStore.addQuickMiscOption(clean)
+  if (ok) {
+    newQuickMiscInput.value = ''
+  } else {
+    uni.showToast({ title: '该预备项已存在', icon: 'none' })
+  }
+}
+
+async function confirmRenameQuickMisc(oldLabel: string) {
+  await kitchenStore.renameQuickMiscOption(oldLabel, renameQuickMiscDraft.value)
+  renamingQuickMisc.value = ''
+  renameQuickMiscDraft.value = ''
+}
+
+function confirmResetQuickMisc() {
+  uni.showModal({
+    title: '恢复默认预备项',
+    content: '恢复为初始默认的随手添项列表吗？',
+    success: async (res) => {
+      if (res.confirm) {
+        await kitchenStore.resetDefaultQuickMisc()
+      }
+    },
+  })
+}
+
+async function handleAddAisle() {
+  const clean = newAisleInput.value.trim()
+  if (!clean) return
+  const ok = await kitchenStore.addAisleCategory(clean)
+  if (ok) {
+    newAisleInput.value = ''
+  } else {
+    uni.showToast({ title: '该区域已存在', icon: 'none' })
+  }
+}
+
+function startRenameAisle(cat: string) {
+  renamingAisle.value = cat
+  renameAisleDraft.value = cat
+}
+
+async function confirmRenameAisle(oldName: string) {
+  const next = renameAisleDraft.value.trim()
+  if (next && next !== oldName) {
+    await kitchenStore.renameAisleCategory(oldName, next)
+    if (shopEditDraft.category === oldName) {
+      shopEditDraft.category = next
+    }
+  }
+  renamingAisle.value = ''
+  renameAisleDraft.value = ''
+}
+
+async function handleDeleteAisle(cat: string) {
+  if (kitchenStore.aisleCategories.length <= 1) {
+    uni.showToast({ title: '至少需保留 1 个区域', icon: 'none' })
+    return
+  }
+  await kitchenStore.removeAisleCategory(cat)
+}
+
+function confirmResetAisles() {
+  uni.showModal({
+    title: '恢复默认购物区域',
+    content: '恢复为默认的 6 个超市区域吗？',
+    success: async (res) => {
+      if (res.confirm) {
+        await kitchenStore.resetDefaultAisleCategories()
+      }
+    },
+  })
 }
 
 function toggleEditShopItem(item: ShoppingItem) {
@@ -276,15 +382,183 @@ function goEventsTab() {
           </view>
         </view>
 
-        <view class="flex items-center gap-2 flex-wrap">
-          <text
-            v-for="misc in QUICK_SHOPPING_MISC"
-            :key="misc"
-            class="px-3 py-1 rounded-full text-sm bg-gray-100 text-ink font-medium"
-            @click="quickAddMiscChip(misc)"
+        <view class="flex items-center justify-between gap-2">
+          <view class="flex items-center gap-2 flex-wrap flex-1">
+            <template v-for="misc in kitchenStore.quickMiscItems" :key="misc">
+              <view
+                v-if="editingQuickMisc && renamingQuickMisc === misc"
+                class="inline-flex items-center gap-1.5 bg-brandLight border border-brand rounded-full px-2.5 py-0.5"
+              >
+                <input
+                  v-model="renameQuickMiscDraft"
+                  class="w-20 text-sm text-ink font-medium"
+                  maxlength="14"
+                  @confirm="confirmRenameQuickMisc(misc)"
+                />
+                <view @click.stop="confirmRenameQuickMisc(misc)">
+                  <AppIcon name="check" :size="15" color="#e06d3b" :stroke-width="2.4" />
+                </view>
+              </view>
+              <view
+                v-else
+                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-medium"
+                :class="editingQuickMisc ? 'bg-amber-50 text-ink border border-amber-200' : 'bg-gray-100 text-ink'"
+                @click="quickAddMiscChip(misc)"
+              >
+                <text>{{ editingQuickMisc ? misc : `+ ${misc}` }}</text>
+                <view
+                  v-if="editingQuickMisc"
+                  class="pl-0.5"
+                  @click.stop="kitchenStore.removeQuickMiscOption(misc)"
+                >
+                  <AppIcon name="close" :size="14" color="#ef4444" />
+                </view>
+              </view>
+            </template>
+          </view>
+
+          <view class="flex items-center gap-1.5 shrink-0 self-start">
+            <view
+              v-if="editingQuickMisc"
+              class="icon-btn icon-btn--sm icon-btn--muted"
+              @click="confirmResetQuickMisc"
+            >
+              <AppIcon name="refresh" :size="15" color="#7a736e" />
+            </view>
+            <view
+              class="icon-btn icon-btn--sm"
+              :class="editingQuickMisc ? 'icon-btn--brand' : 'icon-btn--muted'"
+              @click="editingQuickMisc = !editingQuickMisc; renamingQuickMisc = ''"
+            >
+              <AppIcon
+                :name="editingQuickMisc ? 'check' : 'edit'"
+                :size="15"
+                :color="editingQuickMisc ? '#ffffff' : '#7a736e'"
+              />
+            </view>
+          </view>
+        </view>
+
+        <!-- 随手添项预备词编辑栏 -->
+        <view
+          v-if="editingQuickMisc"
+          class="flex items-center gap-2 pt-2.5 border-t border-gray-100"
+        >
+          <input
+            v-model="newQuickMiscInput"
+            placeholder="新增预备项（如：纯牛奶、气泡水）"
+            class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 text-sm border border-gray-200 h-10"
+            maxlength="14"
+            @confirm="handleAddQuickMiscOption"
+          />
+          <view
+            class="icon-btn icon-btn--brand"
+            @click="handleAddQuickMiscOption"
           >
-            + {{ misc }}
-          </text>
+            <AppIcon name="plus" :size="18" color="#ffffff" :stroke-width="2.4" />
+          </view>
+        </view>
+      </view>
+
+      <!-- 购物区域（蔬果区等）自定义管理面板：支持拖拽排序、重命名联动、新增与删除 -->
+      <view
+        v-if="showAisleManager"
+        class="bg-white rounded-2xl p-4 shadow-sm border border-brand flex flex-col gap-3"
+      >
+        <view class="flex items-center justify-between gap-2">
+          <view class="flex items-center gap-2">
+            <AppIcon name="sliders" :size="18" color="#e06d3b" />
+            <text class="text-base font-bold text-ink">
+              购物区域（{{ kitchenStore.aisleCategories.length }}）
+            </text>
+          </view>
+          <view class="flex items-center gap-1.5">
+            <view class="icon-btn icon-btn--sm icon-btn--muted" @click="confirmResetAisles">
+              <AppIcon name="refresh" :size="16" color="#7a736e" />
+            </view>
+            <view class="icon-btn icon-btn--sm icon-btn--muted" @click="showAisleManager = false">
+              <AppIcon name="close" :size="16" color="#7a736e" />
+            </view>
+          </view>
+        </view>
+
+        <view class="flex items-center gap-2">
+          <input
+            v-model="newAisleInput"
+            placeholder="新增区域（如：烘焙熟食、日用百货）"
+            class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 text-sm border border-gray-200 h-10"
+            maxlength="14"
+            @confirm="handleAddAisle"
+          />
+          <view class="icon-btn icon-btn--brand" @click="handleAddAisle">
+            <AppIcon name="plus" :size="18" color="#ffffff" :stroke-width="2.4" />
+          </view>
+        </view>
+
+        <view class="flex flex-col gap-2.5">
+          <view
+            v-for="(cat, idx) in kitchenStore.aisleCategories"
+            :key="cat"
+            class="aisle-drag-item bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-100"
+            :style="aisleSort.getItemStyle(idx)"
+          >
+            <view v-if="renamingAisle === cat" class="flex items-center gap-2">
+              <input
+                v-model="renameAisleDraft"
+                class="flex-1 bg-white rounded-xl px-3 text-sm border border-brand h-9"
+                maxlength="14"
+                @confirm="confirmRenameAisle(cat)"
+              />
+              <view
+                class="icon-btn icon-btn--sm icon-btn--brand"
+                @click="confirmRenameAisle(cat)"
+              >
+                <AppIcon name="check" :size="16" color="#ffffff" :stroke-width="2.4" />
+              </view>
+              <view
+                class="icon-btn icon-btn--sm icon-btn--ghost"
+                @click="renamingAisle = ''"
+              >
+                <AppIcon name="close" :size="16" color="#7a736e" />
+              </view>
+            </view>
+
+            <view v-else class="flex items-center justify-between gap-2">
+              <view class="flex items-center gap-2 min-w-0 flex-1">
+                <view
+                  v-if="kitchenStore.aisleCategories.length > 1"
+                  class="drag-handle"
+                  @touchstart="aisleSort.onTouchStart(idx, $event)"
+                  @touchmove.stop.prevent="aisleSort.onTouchMove($event)"
+                  @touchend="aisleSort.onTouchEnd"
+                  @touchcancel="aisleSort.onTouchEnd"
+                  @mousedown.prevent="aisleSort.onMouseDown(idx, $event)"
+                >
+                  <AppIcon
+                    name="grip"
+                    :size="18"
+                    :color="aisleSort.draggingIdx.value === idx ? '#e06d3b' : '#9ca3af'"
+                  />
+                </view>
+                <text class="text-base font-bold text-ink truncate">{{ cat }}</text>
+              </view>
+              <view class="flex items-center gap-1.5 shrink-0">
+                <view
+                  class="icon-btn icon-btn--sm icon-btn--soft"
+                  @click="startRenameAisle(cat)"
+                >
+                  <AppIcon name="edit" :size="15" color="#e06d3b" />
+                </view>
+                <view
+                  v-if="kitchenStore.aisleCategories.length > 1"
+                  class="icon-btn icon-btn--sm icon-btn--danger"
+                  @click="handleDeleteAisle(cat)"
+                >
+                  <AppIcon name="trash" :size="15" color="#ef4444" />
+                </view>
+              </view>
+            </view>
+          </view>
         </view>
       </view>
 
@@ -297,6 +571,13 @@ function goEventsTab() {
           待买 {{ unboughtCount }} · 已购 {{ checkedCount }}
         </text>
         <view class="flex items-center gap-2 shrink-0">
+          <view
+            class="icon-btn"
+            :class="showAisleManager ? 'icon-btn--soft' : 'icon-btn--ghost'"
+            @click="showAisleManager = !showAisleManager"
+          >
+            <AppIcon name="sliders" :size="19" :color="showAisleManager ? '#e06d3b' : '#262322'" />
+          </view>
           <view class="icon-btn icon-btn--ghost" @click="copyShoppingText">
             <AppIcon name="copy" :size="19" color="#262322" />
           </view>
@@ -436,9 +717,9 @@ function goEventsTab() {
                 </view>
               </view>
               <view class="flex items-center justify-between gap-2 flex-wrap">
-                <view class="flex items-center gap-1.5 flex-wrap">
+                <view class="flex items-center gap-1.5 flex-wrap flex-1">
                   <text
-                    v-for="cat in AISLE_ORDER"
+                    v-for="cat in kitchenStore.aisleCategories"
                     :key="cat"
                     class="px-2.5 py-1 rounded-full text-sm"
                     :class="
@@ -450,6 +731,12 @@ function goEventsTab() {
                   >
                     {{ cat }}
                   </text>
+                  <view
+                    class="icon-btn icon-btn--sm icon-btn--soft"
+                    @click="showAisleManager = !showAisleManager"
+                  >
+                    <AppIcon name="sliders" :size="15" color="#e06d3b" />
+                  </view>
                 </view>
                 <view
                   v-if="kitchenStore.pantryStaples.includes(item.standardName)"
@@ -809,5 +1096,23 @@ function goEventsTab() {
 .quick-add-btn.is-ordered {
   background-color: #e06d3b;
   border-color: #e06d3b;
+}
+
+.drag-handle {
+  width: 32px;
+  height: 32px;
+  margin-left: -4px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.drag-handle:active {
+  background-color: #fff3ec;
+  cursor: grabbing;
 }
 </style>

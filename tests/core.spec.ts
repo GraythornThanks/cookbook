@@ -451,4 +451,41 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     expect(claimRes.ok).toBe(true)
     expect(auth.isOwner).toBe(true)
   })
+
+  it('supports editing quick-misc presets, renaming/reordering shopping zones, and person-grouped taboos', async () => {
+    const mem = new Map<string, string>()
+    ;(globalThis as unknown as { uni: unknown }).uni = {
+      getStorageSync: (k: string) => mem.get(k) || '',
+      setStorageSync: (k: string, v: string) => mem.set(k, v),
+    }
+
+    setActivePinia(createPinia())
+    const auth = useAuthStore()
+    const kitchen = useKitchenStore()
+    await kitchen.ensureInitialized()
+
+    // 1. 随手添项预备词增删改
+    await kitchen.addQuickMiscOption('纯牛奶')
+    expect(kitchen.quickMiscItems).toContain('纯牛奶')
+    await kitchen.renameQuickMiscOption('纯牛奶', '鲜牛奶')
+    expect(kitchen.quickMiscItems).toContain('鲜牛奶')
+    await kitchen.removeQuickMiscOption('鲜牛奶')
+    expect(kitchen.quickMiscItems).not.toContain('鲜牛奶')
+
+    // 2. 购物分区自定义与重命名自动联动清单内商品
+    await kitchen.addManualShoppingItem('番茄 3个')
+    expect(kitchen.groupedShopping[0][0]).toBe('蔬果区')
+    await kitchen.renameAisleCategory('蔬果区', '生鲜果蔬')
+    expect(kitchen.groupedShopping[0][0]).toBe('生鲜果蔬')
+    expect(kitchen.activeShoppingItems[0].category).toBe('生鲜果蔬')
+
+    // 3. 人名与具体忌口分离录入与按人归组
+    await auth.addPersonTaboos('小帅', '香菜 葱')
+    await auth.addPersonTaboos('小美', '葱、姜')
+    expect(auth.tabooGroups).toHaveLength(2)
+    expect(auth.tabooGroups[0].person).toBe('小帅')
+    expect(auth.tabooGroups[0].items.map(i => i.label)).toEqual(['香菜', '葱'])
+    expect(auth.tabooGroups[1].person).toBe('小美')
+    expect(auth.tabooGroups[1].items.map(i => i.label)).toEqual(['葱', '姜'])
+  })
 })

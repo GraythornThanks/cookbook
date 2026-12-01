@@ -9,6 +9,7 @@ export type AisleCategory =
   | '豆制品冷藏'
   | '粮油调味'
   | '酒水零食其他'
+  | (string & {})
 
 export interface IngredientDictEntry {
   standardName: string

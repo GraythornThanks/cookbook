@@ -1,7 +1,16 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { DEFAULT_FRIEND_TABOOS, repository } from '@/adapters/repository'
+import { parseTabooRule } from '@/core/taboo'
 import type { UserRole } from '@/types/domain'
+
+export interface PersonTabooGroup {
+  person: string
+  items: Array<{
+    label: string
+    raw: string
+  }>
+}
 
 export const useAuthStore = defineStore('auth', () => {
   const role = ref<UserRole>('owner')
@@ -24,6 +33,24 @@ export const useAuthStore = defineStore('auth', () => {
       guest: '本机离线菜本模式',
     }
     return map[role.value]
+  })
+
+  /**
+   * 按人名归组展示忌口档案（如：小帅 -> [香菜, 葱]，小美 -> [葱, 姜]）
+   */
+  const tabooGroups = computed<PersonTabooGroup[]>(() => {
+    const map = new Map<string, Array<{ label: string; raw: string }>>()
+    for (const raw of friendTaboos.value) {
+      const parsed = parseTabooRule(raw)
+      if (!parsed) continue
+      const person = parsed.person || '好友'
+      const list = map.get(person) || []
+      if (!list.some(it => it.label === parsed.reason)) {
+        list.push({ label: parsed.reason, raw })
+      }
+      map.set(person, list)
+    }
+    return Array.from(map.entries()).map(([person, items]) => ({ person, items }))
   })
 
   function onRoleChanged(cb: () => Promise<void>): void {
@@ -77,10 +104,6 @@ export const useAuthStore = defineStore('auth', () => {
     return res
   }
 
-  /**
-   * 受邀群友 (role === 'friend') 仅允许停留在专属点菜页 (/pages-event/invite/index)，
-   * 若从微信最近使用列表进入主包 Tab 页则自动重定向回受邀点菜页，不暴露冰箱库存与厨房管理
-   */
   function enforceFriendOrderingOnly(launchPath?: string): boolean {
     if (role.value !== 'friend') return false
     const activeRoute =
@@ -121,8 +144,41 @@ export const useAuthStore = defineStore('auth', () => {
     return true
   }
 
+  /**
+   * 人名与具体忌口分离录入：支持一次填入多项（以空格、顿号或逗号分隔，如「香菜 葱」）
+   */
+  async function addPersonTaboos(rawPerson: string, rawReasons: string): Promise<number> {
+    const person = rawPerson.trim().replace(/[：:]/g, '') || '好友'
+    const parts = rawReasons
+      .split(/[、，,/\s;；]+/)
+      .map(s => s.trim())
+      .filter(Boolean)
+    if (parts.length === 0) return 0
+
+    let addedCount = 0
+    for (const reason of parts) {
+      const rule = `${person}：${reason}`
+      if (!friendTaboos.value.includes(rule)) {
+        friendTaboos.value.push(rule)
+        addedCount += 1
+      }
+    }
+    if (addedCount > 0) {
+      await repository.saveFriendTaboos(friendTaboos.value)
+    }
+    return addedCount
+  }
+
   async function removeFriendTaboo(targetRule: string): Promise<void> {
     friendTaboos.value = friendTaboos.value.filter(t => t !== targetRule)
+    await repository.saveFriendTaboos(friendTaboos.value)
+  }
+
+  async function removePersonAllTaboos(personName: string): Promise<void> {
+    friendTaboos.value = friendTaboos.value.filter((raw) => {
+      const parsed = parseTabooRule(raw)
+      return !parsed || parsed.person !== personName
+    })
     await repository.saveFriendTaboos(friendTaboos.value)
   }
 
@@ -131,6 +187,7 @@ export const useAuthStore = defineStore('auth', () => {
     inviteToken,
     ownerClaimCode,
     friendTaboos,
+    tabooGroups,
     isOwner,
     isGuest,
     canUseWorkspace,
@@ -144,6 +201,8 @@ export const useAuthStore = defineStore('auth', () => {
     switchRole,
     rotateInviteToken,
     addFriendTaboo,
+    addPersonTaboos,
     removeFriendTaboo,
+    removePersonAllTaboos,
   }
 })

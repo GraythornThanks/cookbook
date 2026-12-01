@@ -14,6 +14,7 @@ import {
   inferDefaultStorageZone,
   isNonStockableMisc,
   normalizeIngredient,
+  QUICK_SHOPPING_MISC,
 } from '@/core/dict/ingredients'
 import { matchRecipesByFridge } from '@/core/matcher'
 import { parseFreeIngredientLine } from '@/core/parser'
@@ -44,6 +45,8 @@ export const useKitchenStore = defineStore('kitchen', () => {
   const fridgeItems = ref<FridgeItem[]>([])
   const shoppingItems = ref<ShoppingItem[]>([])
   const pantryStaples = ref<string[]>([...DEFAULT_PANTRY_STAPLES])
+  const quickMiscItems = ref<string[]>([...QUICK_SHOPPING_MISC])
+  const aisleCategories = ref<string[]>([...AISLE_ORDER])
   const dinerNickname = ref<string>('')
   const initialized = ref(false)
 
@@ -131,7 +134,13 @@ export const useKitchenStore = defineStore('kitchen', () => {
       arr.push(item)
       groups.set(item.category, arr)
     }
-    return AISLE_ORDER
+    const orderedKeys: string[] = [...aisleCategories.value]
+    for (const key of groups.keys()) {
+      if (!orderedKeys.includes(key)) {
+        orderedKeys.push(key)
+      }
+    }
+    return orderedKeys
       .filter(cat => groups.has(cat))
       .map(cat => [cat, groups.get(cat)!] as [AisleCategory, ShoppingItem[]])
   })
@@ -175,18 +184,29 @@ export const useKitchenStore = defineStore('kitchen', () => {
   }
 
   async function refreshEventsAndTaboos(): Promise<void> {
-    const [latestEvents, latestTaboos, latestRecipes, latestStaples, latestHideDemos] =
-      await Promise.all([
-        repository.listEvents(),
-        repository.listFriendTaboos(),
-        repository.listRecipes(),
-        repository.listPantryStaples(),
-        repository.getHideDemoRecipes(),
-      ])
+    const [
+      latestEvents,
+      latestTaboos,
+      latestRecipes,
+      latestStaples,
+      latestQuickMisc,
+      latestAisles,
+      latestHideDemos,
+    ] = await Promise.all([
+      repository.listEvents(),
+      repository.listFriendTaboos(),
+      repository.listRecipes(),
+      repository.listPantryStaples(),
+      repository.listQuickMiscItems(),
+      repository.listAisleCategories(),
+      repository.getHideDemoRecipes(),
+    ])
     events.value = latestEvents
     authStore.friendTaboos = latestTaboos
     recipeStore.recipes = latestRecipes
     pantryStaples.value = latestStaples
+    quickMiscItems.value = latestQuickMisc
+    aisleCategories.value = latestAisles
     recipeStore.hideDemoRecipes = latestHideDemos
     if (!events.value.some(evt => evt.id === activeEventId.value)) {
       activeEventId.value = ongoingEvents.value[0]?.id || events.value[0]?.id || ''
@@ -195,14 +215,23 @@ export const useKitchenStore = defineStore('kitchen', () => {
   }
 
   async function loadAllKitchenState(): Promise<void> {
-    const [loadedEvents, savedActiveId, loadedFridge, loadedShopping, loadedStaples] =
-      await Promise.all([
-        repository.listEvents(),
-        repository.getActiveEventId(),
-        repository.listFridgeItems(),
-        repository.getShoppingList(),
-        repository.listPantryStaples(),
-      ])
+    const [
+      loadedEvents,
+      savedActiveId,
+      loadedFridge,
+      loadedShopping,
+      loadedStaples,
+      loadedQuickMisc,
+      loadedAisles,
+    ] = await Promise.all([
+      repository.listEvents(),
+      repository.getActiveEventId(),
+      repository.listFridgeItems(),
+      repository.getShoppingList(),
+      repository.listPantryStaples(),
+      repository.listQuickMiscItems(),
+      repository.listAisleCategories(),
+    ])
     events.value = loadedEvents
     activeEventId.value =
       loadedEvents.some(e => e.id === savedActiveId)
@@ -211,6 +240,8 @@ export const useKitchenStore = defineStore('kitchen', () => {
     fridgeItems.value = loadedFridge
     shoppingItems.value = loadedShopping
     pantryStaples.value = loadedStaples
+    quickMiscItems.value = loadedQuickMisc
+    aisleCategories.value = loadedAisles
     dinerNickname.value = repository.getDinerNickname()
     initialized.value = true
     syncOrderTabBadge()
@@ -697,7 +728,10 @@ export const useKitchenStore = defineStore('kitchen', () => {
     const standardName = miscInfo.nonStockable
       ? namePart
       : (miscInfo.category === '酒水零食其他' ? miscInfo.standardName : (parsedLine?.standardName || miscInfo.standardName))
-    const category = categoryOverride || miscInfo.category
+    const rawCategory = categoryOverride || miscInfo.category
+    const category = aisleCategories.value.includes(rawCategory)
+      ? rawCategory
+      : (aisleCategories.value[aisleCategories.value.length - 1] || rawCategory)
     const nonStockable = miscInfo.nonStockable || isNonStockableMisc(standardName)
 
     const totalAmount = parsedLine?.amount ?? null
@@ -1018,6 +1052,124 @@ export const useKitchenStore = defineStore('kitchen', () => {
     await syncShoppingStapleFlags()
   }
 
+  // ==================== 随手添项快捷词 & 购物分区自定义管理 ====================
+
+  async function addQuickMiscOption(rawLabel: string): Promise<boolean> {
+    await ensureInitialized()
+    const clean = rawLabel.trim()
+    if (!clean || quickMiscItems.value.includes(clean)) return false
+    quickMiscItems.value.push(clean)
+    await repository.saveQuickMiscItems(quickMiscItems.value)
+    return true
+  }
+
+  async function removeQuickMiscOption(targetLabel: string): Promise<void> {
+    await ensureInitialized()
+    quickMiscItems.value = quickMiscItems.value.filter(i => i !== targetLabel)
+    await repository.saveQuickMiscItems(quickMiscItems.value)
+  }
+
+  async function renameQuickMiscOption(oldLabel: string, rawNewLabel: string): Promise<boolean> {
+    await ensureInitialized()
+    const next = rawNewLabel.trim()
+    if (!next || next === oldLabel) return false
+    const idx = quickMiscItems.value.indexOf(oldLabel)
+    if (idx < 0) return false
+    if (quickMiscItems.value.includes(next)) {
+      quickMiscItems.value.splice(idx, 1)
+    } else {
+      quickMiscItems.value[idx] = next
+    }
+    await repository.saveQuickMiscItems(quickMiscItems.value)
+    return true
+  }
+
+  async function resetDefaultQuickMisc(): Promise<void> {
+    await ensureInitialized()
+    quickMiscItems.value = [...QUICK_SHOPPING_MISC]
+    await repository.saveQuickMiscItems(quickMiscItems.value)
+  }
+
+  async function addAisleCategory(rawName: string): Promise<boolean> {
+    await ensureInitialized()
+    const clean = rawName.trim()
+    if (!clean || aisleCategories.value.includes(clean)) return false
+    aisleCategories.value.push(clean)
+    await repository.saveAisleCategories(aisleCategories.value)
+    return true
+  }
+
+  async function renameAisleCategory(oldName: string, rawNewName: string): Promise<boolean> {
+    await ensureInitialized()
+    const next = rawNewName.trim()
+    if (!next || next === oldName) return false
+    const idx = aisleCategories.value.indexOf(oldName)
+    if (idx < 0) return false
+
+    if (aisleCategories.value.includes(next)) {
+      aisleCategories.value.splice(idx, 1)
+    } else {
+      aisleCategories.value[idx] = next
+    }
+
+    let shopChanged = false
+    for (const item of shoppingItems.value) {
+      if (item.category === oldName) {
+        item.category = next
+        shopChanged = true
+      }
+    }
+
+    await Promise.all([
+      repository.saveAisleCategories(aisleCategories.value),
+      ...(shopChanged ? [repository.saveShoppingList(shoppingItems.value)] : []),
+    ])
+    return true
+  }
+
+  async function removeAisleCategory(targetName: string): Promise<boolean> {
+    await ensureInitialized()
+    if (aisleCategories.value.length <= 1) return false
+    aisleCategories.value = aisleCategories.value.filter(c => c !== targetName)
+    const fallback = aisleCategories.value[aisleCategories.value.length - 1]
+    let shopChanged = false
+    for (const item of shoppingItems.value) {
+      if (item.category === targetName) {
+        item.category = fallback
+        shopChanged = true
+      }
+    }
+    await Promise.all([
+      repository.saveAisleCategories(aisleCategories.value),
+      ...(shopChanged ? [repository.saveShoppingList(shoppingItems.value)] : []),
+    ])
+    return true
+  }
+
+  function swapAisleCategory(fromIdx: number, toIdx: number): void {
+    if (
+      fromIdx < 0
+      || toIdx < 0
+      || fromIdx >= aisleCategories.value.length
+      || toIdx >= aisleCategories.value.length
+    ) {
+      return
+    }
+    const tmp = aisleCategories.value[fromIdx]
+    aisleCategories.value[fromIdx] = aisleCategories.value[toIdx]
+    aisleCategories.value[toIdx] = tmp
+  }
+
+  async function persistAisleCategories(): Promise<void> {
+    await repository.saveAisleCategories(aisleCategories.value)
+  }
+
+  async function resetDefaultAisleCategories(): Promise<void> {
+    await ensureInitialized()
+    aisleCategories.value = [...AISLE_ORDER]
+    await repository.saveAisleCategories(aisleCategories.value)
+  }
+
   return {
     events,
     activeEventId,
@@ -1036,6 +1188,8 @@ export const useKitchenStore = defineStore('kitchen', () => {
     activeShoppingItems,
     stapleShoppingItems,
     pantryStaples,
+    quickMiscItems,
+    aisleCategories,
     fridgeMatches,
     groupedShopping,
     ensureInitialized,
@@ -1081,5 +1235,15 @@ export const useKitchenStore = defineStore('kitchen', () => {
     addPantryStaple,
     removePantryStaple,
     resetDefaultPantryStaples,
+    addQuickMiscOption,
+    removeQuickMiscOption,
+    renameQuickMiscOption,
+    resetDefaultQuickMisc,
+    addAisleCategory,
+    renameAisleCategory,
+    removeAisleCategory,
+    swapAisleCategory,
+    persistAisleCategories,
+    resetDefaultAisleCategories,
   }
 })
