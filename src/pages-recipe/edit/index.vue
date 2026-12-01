@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import AppIcon from '@/components/AppIcon.vue'
 import StepFlowArrow from '@/components/StepFlowArrow.vue'
 import { useDragSort } from '@/composables/useDragSort'
@@ -56,6 +56,21 @@ const showPasteDrawer = ref(false)
 const rawMemo = ref('')
 const showTagDropdown = ref(false)
 
+// 自动保存状态管理
+const hydrating = ref(true)
+const isDraftFlag = ref(true)
+const autoSaveState = ref<'idle' | 'waiting_title' | 'saving' | 'saved'>('idle')
+const lastSavedTime = ref('')
+let lastSavedSnapshot = ''
+let autoSaveTimer: ReturnType<typeof setTimeout> | null = null
+let manualNavigating = false
+
+function formatNowClock(): string {
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
 const selectableTags = computed(() => {
   const merged = [...recipeStore.managedTags]
   for (const r of recipeStore.recipes) {
@@ -70,40 +85,48 @@ const selectableTags = computed(() => {
 })
 
 onLoad(async (query) => {
+  hydrating.value = true
   await recipeStore.ensureLoaded()
   const id = typeof query?.id === 'string' ? query.id : ''
-  if (!id) return
+  if (id) {
+    const existing = recipeStore.getById(id)
+    if (existing) {
+      editingId.value = existing.id
+      isDraftFlag.value = Boolean(existing.isDraft)
+      uni.setNavigationBarTitle({ title: '编辑食谱' })
 
-  const existing = recipeStore.getById(id)
-  if (!existing) return
+      title.value = existing.title
+      coverImage.value = existing.coverImage || ''
+      isSignature.value = existing.isSignature
+      selectedTags.value = [...existing.tags]
+      note.value = existing.note || existing.pinnedTip || ''
 
-  editingId.value = existing.id
-  uni.setNavigationBarTitle({ title: '编辑食谱' })
+      if (existing.ingredientBowls && existing.ingredientBowls.length > 0) {
+        batchCards.value = existing.ingredientBowls.map(b => ({
+          uid: b.id || nextUid('batch'),
+          name: /^(?:碗|材料)\s*\d+$/.test(b.name) ? '' : b.name,
+          items:
+            b.items.length > 0
+              ? b.items.map(line => ({ uid: nextUid('item'), text: line }))
+              : [{ uid: nextUid('item'), text: '' }],
+        }))
+      }
 
-  title.value = existing.title
-  coverImage.value = existing.coverImage || ''
-  isSignature.value = existing.isSignature
-  selectedTags.value = [...existing.tags]
-  note.value = existing.note || existing.pinnedTip || ''
-
-  if (existing.ingredientBowls && existing.ingredientBowls.length > 0) {
-    batchCards.value = existing.ingredientBowls.map(b => ({
-      uid: b.id || nextUid('batch'),
-      name: /^(?:碗|材料)\s*\d+$/.test(b.name) ? '' : b.name,
-      items:
-        b.items.length > 0
-          ? b.items.map(line => ({ uid: nextUid('item'), text: line }))
-          : [{ uid: nextUid('item'), text: '' }],
-    }))
+      if (existing.steps.length > 0) {
+        stepCards.value = existing.steps.map(s => ({
+          uid: nextUid('step'),
+          text: s.text,
+          timerSeconds: s.timerSeconds ?? '',
+        }))
+      }
+    }
+  } else {
+    isDraftFlag.value = true
   }
 
-  if (existing.steps.length > 0) {
-    stepCards.value = existing.steps.map(s => ({
-      uid: nextUid('step'),
-      text: s.text,
-      timerSeconds: s.timerSeconds ?? '',
-    }))
-  }
+  await nextTick()
+  lastSavedSnapshot = computeFormSnapshot()
+  hydrating.value = false
 })
 
 onShow(async () => {
@@ -301,12 +324,7 @@ function formatTimerHint(sec: number | ''): string {
   return `${s}秒`
 }
 
-async function saveRecipeForm(asDraft = false) {
-  if (!title.value.trim()) {
-    uni.showToast({ title: '请填写菜谱名称', icon: 'none' })
-    return
-  }
-
+function collectNormalizedParts() {
   const validBatches: IngredientBowl[] = batchCards.value
     .map((b, idx) => ({
       id: b.uid,
@@ -327,17 +345,174 @@ async function saveRecipeForm(asDraft = false) {
       timerSeconds: c.timerSeconds,
     }))
 
-  if (!asDraft && validSteps.length === 0) {
-    uni.showToast({ title: '步骤尚未写完，可先点左侧「暂存」', icon: 'none' })
+  const trimmedTitle = title.value.trim()
+  const trimmedNote = note.value.trim()
+  const hasAnyBodyContent =
+    Boolean(coverImage.value)
+    || selectedTags.value.length > 0
+    || Boolean(trimmedNote)
+    || validBatches.length > 0
+    || validSteps.length > 0
+
+  return {
+    trimmedTitle,
+    trimmedNote,
+    validBatches,
+    validSteps,
+    hasAnyBodyContent,
+  }
+}
+
+function computeFormSnapshot(): string {
+  const { trimmedTitle, trimmedNote, validBatches, validSteps } = collectNormalizedParts()
+  return JSON.stringify({
+    title: trimmedTitle,
+    coverImage: coverImage.value || '',
+    isSignature: isSignature.value,
+    isDraft: isDraftFlag.value,
+    tags: selectedTags.value,
+    batches: validBatches,
+    steps: validSteps,
+    note: trimmedNote,
+  })
+}
+
+async function performAutoSave(allowUntitledFallback = false): Promise<void> {
+  if (hydrating.value || manualNavigating) return
+
+  const { trimmedTitle, trimmedNote, validBatches, validSteps, hasAnyBodyContent } =
+    collectNormalizedParts()
+
+  let effectiveTitle = trimmedTitle
+  if (!effectiveTitle) {
+    if (editingId.value) {
+      // 编辑已有菜谱时若暂时删空标题，保底沿用原菜名避免丢失改动
+      effectiveTitle = recipeStore.getById(editingId.value)?.title || '未命名菜谱'
+    } else if (allowUntitledFallback && hasAnyBodyContent) {
+      effectiveTitle = '未命名菜谱'
+    } else {
+      autoSaveState.value = hasAnyBodyContent ? 'waiting_title' : 'idle'
+      return
+    }
+  }
+
+  const currentSnap = computeFormSnapshot()
+  if (currentSnap === lastSavedSnapshot && editingId.value) {
     return
   }
 
-  const prev = editingId.value ? recipeStore.getById(editingId.value) : undefined
-  const trimmedNote = note.value.trim()
+  if (!editingId.value) {
+    editingId.value = `private-${Date.now()}`
+  }
+
+  const prev = recipeStore.getById(editingId.value)
+  // 若原本是已完成菜谱但步骤被全部清空，自动保护为暂存态；否则保持原完成/暂存属性
+  const effectiveDraft = validSteps.length === 0 ? true : isDraftFlag.value
 
   const payload: Recipe = {
-    id: prev?.id || `private-${Date.now()}`,
-    title: title.value.trim(),
+    id: editingId.value,
+    title: effectiveTitle,
+    coverImage: coverImage.value || undefined,
+    isPublicDemo: prev?.isPublicDemo ?? false,
+    isDraft: effectiveDraft,
+    isSignature: isSignature.value,
+    tags: [...selectedTags.value],
+    ingredientBowls: validBatches,
+    ingredients: deriveIngredientsFromBowls(validBatches),
+    steps: validSteps,
+    note: trimmedNote || undefined,
+    updatedAt: new Date().toISOString().slice(0, 10),
+  }
+
+  autoSaveState.value = 'saving'
+  lastSavedSnapshot = currentSnap
+  await recipeStore.upsertRecipe(payload)
+  autoSaveState.value = 'saved'
+  lastSavedTime.value = formatNowClock()
+}
+
+function scheduleAutoSave() {
+  if (hydrating.value || manualNavigating) return
+  const { trimmedTitle, hasAnyBodyContent } = collectNormalizedParts()
+  if (!trimmedTitle && !editingId.value) {
+    autoSaveState.value = hasAnyBodyContent ? 'waiting_title' : 'idle'
+    return
+  }
+  autoSaveState.value = 'saving'
+  if (autoSaveTimer) clearTimeout(autoSaveTimer)
+  autoSaveTimer = setTimeout(() => {
+    autoSaveTimer = null
+    void performAutoSave(false)
+  }, 450)
+}
+
+function flushAutoSaveNow() {
+  if (autoSaveTimer) {
+    clearTimeout(autoSaveTimer)
+    autoSaveTimer = null
+  }
+  void performAutoSave(true)
+}
+
+watch(
+  [title, coverImage, isSignature, selectedTags, note, batchCards, stepCards],
+  () => {
+    scheduleAutoSave()
+  },
+  { deep: true },
+)
+
+onHide(() => {
+  flushAutoSaveNow()
+})
+
+onUnload(() => {
+  flushAutoSaveNow()
+})
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', flushAutoSaveNow)
+  window.addEventListener('pagehide', flushAutoSaveNow)
+}
+
+onBeforeUnmount(() => {
+  flushAutoSaveNow()
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('beforeunload', flushAutoSaveNow)
+    window.removeEventListener('pagehide', flushAutoSaveNow)
+  }
+})
+
+async function saveRecipeForm(asDraft = false) {
+  if (autoSaveTimer) {
+    clearTimeout(autoSaveTimer)
+    autoSaveTimer = null
+  }
+
+  if (!title.value.trim()) {
+    uni.showToast({ title: '请填写菜谱名称', icon: 'none' })
+    return
+  }
+
+  const { trimmedTitle, trimmedNote, validBatches, validSteps } = collectNormalizedParts()
+
+  if (!asDraft && validSteps.length === 0) {
+    uni.showToast({ title: '步骤尚未写完，已自动暂存草稿', icon: 'none' })
+    isDraftFlag.value = true
+    await performAutoSave(false)
+    return
+  }
+
+  manualNavigating = true
+  isDraftFlag.value = asDraft
+  if (!editingId.value) {
+    editingId.value = `private-${Date.now()}`
+  }
+  const prev = recipeStore.getById(editingId.value)
+
+  const payload: Recipe = {
+    id: editingId.value,
+    title: trimmedTitle,
     coverImage: coverImage.value || undefined,
     isPublicDemo: prev?.isPublicDemo ?? false,
     isDraft: asDraft,
@@ -351,6 +526,9 @@ async function saveRecipeForm(asDraft = false) {
   }
 
   await recipeStore.upsertRecipe(payload)
+  lastSavedSnapshot = computeFormSnapshot()
+  autoSaveState.value = 'saved'
+  lastSavedTime.value = formatNowClock()
   recipeStore.statusFilter = asDraft ? 'draft' : 'completed'
   uni.showToast({
     title: asDraft ? '已暂存草稿' : isEditMode.value ? '已保存完成' : '已收入已完成菜谱',
@@ -358,12 +536,43 @@ async function saveRecipeForm(asDraft = false) {
   })
   setTimeout(() => {
     uni.navigateBack()
-  }, 350)
+  }, 300)
 }
 </script>
 
 <template>
   <view class="px-4 py-4 pb-28 flex flex-col gap-4">
+    <!-- 实时自动保存状态提示条 -->
+    <view class="flex items-center justify-between px-1 -mb-1.5 text-xs">
+      <view class="flex items-center gap-1.5">
+        <text
+          class="px-2 py-0.5 rounded-full font-semibold"
+          :class="
+            isDraftFlag
+              ? 'bg-amber-100 text-amber-800'
+              : 'bg-emerald-100 text-emerald-700'
+          "
+        >
+          {{ isDraftFlag ? '暂存草稿' : '已完成菜谱' }}
+        </text>
+      </view>
+      <view class="flex items-center gap-1 text-muted">
+        <template v-if="autoSaveState === 'saving'">
+          <text class="text-brand font-medium">● 自动保存中...</text>
+        </template>
+        <template v-else-if="autoSaveState === 'saved'">
+          <AppIcon name="check" :size="13" color="#059669" :stroke-width="2.6" />
+          <text class="text-emerald-700 font-medium">已自动保存 {{ lastSavedTime }}</text>
+        </template>
+        <template v-else-if="autoSaveState === 'waiting_title'">
+          <text class="text-amber-700">填写菜名或返回时自动暂存</text>
+        </template>
+        <template v-else>
+          <text>改动自动保存</text>
+        </template>
+      </view>
+    </view>
+
     <!-- 顶部快捷入口：备忘录文本粘贴智能拆解 -->
     <view class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
       <view

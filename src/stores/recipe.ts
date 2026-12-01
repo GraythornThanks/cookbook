@@ -212,21 +212,32 @@ export const useRecipeStore = defineStore('recipe', () => {
   }
 
   async function upsertRecipe(recipe: Recipe): Promise<void> {
+    let tagAdded = false
     for (const t of recipe.tags) {
       if (!managedTags.value.includes(t)) {
         managedTags.value.push(t)
+        tagAdded = true
       }
     }
-    await Promise.all([
-      repository.saveRecipe(recipe),
-      repository.saveTags(managedTags.value),
-    ])
-    recipes.value = await repository.listRecipes()
+
+    // 同步立即更新内存态，确保自动保存或返回上一页时零延迟反映最新内容
+    const idx = recipes.value.findIndex(r => r.id === recipe.id)
+    if (idx >= 0) {
+      recipes.value[idx] = recipe
+    } else {
+      recipes.value.unshift(recipe)
+    }
+
+    const tasks: Promise<unknown>[] = [repository.saveRecipe(recipe)]
+    if (tagAdded) {
+      tasks.push(repository.saveTags(managedTags.value))
+    }
+    await Promise.all(tasks)
   }
 
   async function removeRecipe(id: string): Promise<void> {
+    recipes.value = recipes.value.filter(r => r.id !== id)
     await repository.deleteRecipe(id)
-    recipes.value = await repository.listRecipes()
   }
 
   async function markRecipeCompleted(id: string): Promise<boolean> {

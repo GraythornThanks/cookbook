@@ -581,18 +581,19 @@ class HybridKitchenRepository implements KitchenRepository {
   }
 
   async saveRecipe(recipe: Recipe): Promise<void> {
-    const list = await this.listRecipes()
+    const key = this.isGuestSandbox() ? GUEST_STORAGE_KEYS.RECIPES : STORAGE_KEYS.RECIPES
+    const rawStored = readLocal<Recipe[] | null>(key, null)
+    const list = Array.isArray(rawStored) ? [...rawStored] : []
     const idx = list.findIndex(r => r.id === recipe.id)
     if (idx >= 0) {
       list[idx] = recipe
     } else {
       list.unshift(recipe)
     }
+    writeLocal(key, list)
     if (this.isGuestSandbox()) {
-      writeLocal(GUEST_STORAGE_KEYS.RECIPES, list)
       return
     }
-    writeLocal(STORAGE_KEYS.RECIPES, list)
     await this.callKitchenSync({ action: 'upsertRecipe', recipe })
   }
 
@@ -619,13 +620,13 @@ class HybridKitchenRepository implements KitchenRepository {
   }
 
   async deleteRecipe(id: string): Promise<void> {
-    const list = await this.listRecipes()
-    const filtered = list.filter(r => r.id !== id)
+    const key = this.isGuestSandbox() ? GUEST_STORAGE_KEYS.RECIPES : STORAGE_KEYS.RECIPES
+    const rawStored = readLocal<Recipe[] | null>(key, null)
+    const filtered = Array.isArray(rawStored) ? rawStored.filter(r => r.id !== id) : []
+    writeLocal(key, filtered)
     if (this.isGuestSandbox()) {
-      writeLocal(GUEST_STORAGE_KEYS.RECIPES, filtered)
       return
     }
-    writeLocal(STORAGE_KEYS.RECIPES, filtered)
     await this.callKitchenSync({ action: 'deleteRecipe', recipeId: id })
   }
 

@@ -568,5 +568,13 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     expect(await recipeStore.markRecipeCompleted('draft-1')).toBe(true)
     expect(recipeStore.draftRecipes.map(r => r.id)).not.toContain('draft-1')
     expect(recipeStore.completedRecipes.map(r => r.id)).toContain('draft-1')
+
+    // 4. 实时自动保存同步链路：调用 upsertRecipe 无需等待网络请求即可立即在内存与本地缓存生效
+    const savePromise = recipeStore.upsertRecipe({
+      ...recipeStore.getById('draft-1')!,
+      note: '自动保存最新修改备注',
+    })
+    expect(recipeStore.getById('draft-1')?.note).toBe('自动保存最新修改备注')
+    await savePromise
   })
 })
