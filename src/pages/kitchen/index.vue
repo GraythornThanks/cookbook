@@ -203,14 +203,12 @@ function toggleEditShopItem(item: ShoppingItem) {
   }
   editingShopId.value = item.id
   shopEditDraft.standardName = item.standardName
-  shopEditDraft.displayAmount = item.displayAmount
   shopEditDraft.category = item.category
 }
 
 async function saveShopItemEdit(id: string) {
   await kitchenStore.updateShoppingItem(id, {
     standardName: shopEditDraft.standardName,
-    displayAmount: shopEditDraft.displayAmount,
     category: shopEditDraft.category,
   })
   editingShopId.value = ''
@@ -652,16 +650,34 @@ function goEventsTab() {
                     >
                       {{ item.standardName }}
                     </text>
-                    <text
-                      class="text-sm px-2.5 py-0.5 rounded-lg"
-                      :class="
-                        item.checked
-                          ? 'bg-gray-100 text-muted'
-                          : 'bg-brandLight text-brand font-semibold'
-                      "
-                    >
-                      {{ item.displayAmount }}
-                    </text>
+
+                    <view class="inline-flex items-center gap-1" @click.stop>
+                      <text
+                        class="text-sm px-2.5 py-0.5 rounded-lg"
+                        :class="
+                          item.checked
+                            ? 'bg-gray-100 text-muted'
+                            : 'bg-brandLight text-brand font-semibold'
+                        "
+                      >
+                        {{ item.displayAmount }}
+                      </text>
+                      <template v-if="!item.checked">
+                        <view
+                          class="qty-arrow-btn qty-arrow-btn--up"
+                          @click="kitchenStore.adjustShoppingItemAmount(item.id, 1)"
+                        >
+                          <AppIcon name="chevron-up" :size="15" color="#e06d3b" :stroke-width="2.5" />
+                        </view>
+                        <view
+                          class="qty-arrow-btn qty-arrow-btn--down"
+                          @click="kitchenStore.adjustShoppingItemAmount(item.id, -1)"
+                        >
+                          <AppIcon name="chevron-down" :size="15" color="#7a736e" :stroke-width="2.5" />
+                        </view>
+                      </template>
+                    </view>
+
                     <text
                       v-if="item.inFridgeHint"
                       class="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-lg"
@@ -703,11 +719,7 @@ function goEventsTab() {
                   v-model="shopEditDraft.standardName"
                   placeholder="名称"
                   class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 text-sm border border-gray-200 h-10"
-                />
-                <input
-                  v-model="shopEditDraft.displayAmount"
-                  placeholder="用量"
-                  class="w-28 bg-gray-50 rounded-xl px-3 text-sm border border-gray-200 shrink-0 h-10"
+                  @confirm="saveShopItemEdit(item.id)"
                 />
                 <view
                   class="icon-btn icon-btn--brand"
@@ -1114,5 +1126,27 @@ function goEventsTab() {
 .drag-handle:active {
   background-color: #fff3ec;
   cursor: grabbing;
+}
+
+.qty-arrow-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.qty-arrow-btn--up {
+  background-color: #fff3ec;
+}
+
+.qty-arrow-btn--down {
+  background-color: #f3f1ee;
+}
+
+.qty-arrow-btn:active {
+  transform: scale(0.92);
 }
 </style>

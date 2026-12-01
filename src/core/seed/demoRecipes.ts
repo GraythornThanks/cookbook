@@ -145,7 +145,7 @@ export const DEMO_RECIPES: Recipe[] = [
       {
         id: 'b-te-2',
         name: '配菜',
-        items: ['西红柿 2个去皮切滚刀块', '小葱 2根切葱花'],
+        items: ['番茄 2个去皮切滚刀块', '小葱 2根切葱花'],
       },
       {
         id: 'b-te-3',
@@ -383,5 +383,5 @@ export const DEMO_RECIPES: Recipe[] = [
 export const DEMO_FRIDGE_ITEMS: FridgeItem[] = [
   { id: 'f-1', standardName: '番茄', category: '蔬果区', zone: '冷藏', urgent: true, quantity: 3, unit: '个', expireDate: '2026-11-26' },
   { id: 'f-2', standardName: '鸡蛋', category: '肉禽蛋', zone: '冷藏', urgent: false, quantity: 6, unit: '个', expireDate: '2026-12-08' },
-  { id: 'f-3', standardName: '马铃薯', category: '蔬果区', zone: '常温', urgent: false, quantity: 2, unit: '个', expireDate: '2026-12-05' },
+  { id: 'f-3', standardName: '土豆', category: '蔬果区', zone: '常温', urgent: false, quantity: 2, unit: '个', expireDate: '2026-12-05' },
 ]

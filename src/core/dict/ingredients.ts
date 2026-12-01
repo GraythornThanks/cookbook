@@ -78,7 +78,7 @@ export function normalizeIngredient(rawName: string): {
   const exact = lookupMap.get(cleaned)
   if (exact) {
     return {
-      standardName: exact.standardName,
+      standardName: cleaned,
       category: exact.category,
       isDefaultStaple: exact.isDefaultStaple,
       defaultShelfDays: exact.defaultShelfDays,
@@ -88,7 +88,7 @@ export function normalizeIngredient(rawName: string): {
   for (const entry of INGREDIENT_DICT) {
     if (cleaned.includes(entry.standardName) || entry.aliases.some(a => cleaned.includes(a))) {
       return {
-        standardName: entry.standardName,
+        standardName: cleaned,
         category: entry.category,
         isDefaultStaple: entry.isDefaultStaple,
         defaultShelfDays: entry.defaultShelfDays,
@@ -127,9 +127,9 @@ export const QUICK_SHOPPING_MISC: string[] = [
 ]
 
 export const QUICK_FRIDGE_PICKS: Record<StorageZone, string[]> = {
-  冷藏: ['鸡蛋', '番茄', '嫩豆腐', '西兰花', '青椒', '白萝卜', '鲫鱼', '金针菇', '小葱'],
+  冷藏: ['鸡蛋', '番茄', '豆腐', '西兰花', '青椒', '白萝卜', '鲫鱼', '金针菇', '小葱'],
   冷冻: ['肥牛卷', '牛腩', '鸡中翅', '猪梅花肉', '五花肉', '虾仁', '水饺'],
-  常温: ['马铃薯', '洋葱', '紫菜', '可乐', '大蒜', '生姜'],
+  常温: ['土豆', '洋葱', '紫菜', '可乐', '大蒜', '生姜'],
 }
 
 const FROZEN_DEFAULTS = new Set([
@@ -232,7 +232,7 @@ export function classifyShoppingMisc(rawName: string): {
   }
   if (DRINK_SNACK_KEYWORDS.some(kw => cleaned.includes(kw))) {
     return {
-      standardName: cleaned === '快乐水' ? '可乐' : cleaned,
+      standardName: cleaned,
       category: '酒水零食其他',
       nonStockable: false,
     }

@@ -837,6 +837,47 @@ export const useKitchenStore = defineStore('kitchen', () => {
     await repository.saveShoppingList(shoppingItems.value)
   }
 
+  async function adjustShoppingItemAmount(id: string, direction: 1 | -1): Promise<void> {
+    const target = shoppingItems.value.find(i => i.id === id)
+    if (!target) return
+
+    const raw = (target.displayAmount || '').trim()
+    const numMatch = raw.match(/^(\d+(?:\.\d+)?)\s*(.*)$/)
+
+    if (numMatch) {
+      const current = Number.parseFloat(numMatch[1])
+      const unit = numMatch[2] || target.unit || '份'
+      const isGramOrMl = /^(?:g|G|克|ml|ML|毫升)$/.test(unit)
+      const isHalfStep = !Number.isInteger(current)
+
+      let step = 1
+      let minVal = 1
+      if (isGramOrMl && current >= 50) {
+        step = 50
+        minVal = 50
+      } else if (isGramOrMl && current >= 10) {
+        step = 5
+        minVal = 5
+      } else if (isHalfStep) {
+        step = 0.5
+        minVal = 0.5
+      }
+
+      const rawNext = Math.max(minVal, Number((current + direction * step).toFixed(2)))
+      target.totalAmount = rawNext
+      target.unit = unit
+      target.displayAmount = `${rawNext}${unit}`
+    } else {
+      const next = direction > 0 ? 2 : 1
+      target.totalAmount = next
+      target.unit = '份'
+      target.displayAmount = `${next}份`
+    }
+
+    target.isManual = true
+    await repository.saveShoppingList(shoppingItems.value)
+  }
+
   async function removeShoppingItem(id: string): Promise<void> {
     shoppingItems.value = shoppingItems.value.filter(i => i.id !== id)
     await repository.saveShoppingList(shoppingItems.value)
@@ -1222,6 +1263,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
     promoteStapleToBuy,
     demoteToStaple,
     updateShoppingItem,
+    adjustShoppingItemAmount,
     removeShoppingItem,
     clearCheckedShoppingItems,
     toggleShoppingCheck,

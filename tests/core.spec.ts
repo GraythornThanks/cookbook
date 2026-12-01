@@ -13,11 +13,23 @@ import { useKitchenStore } from '@/stores/kitchen'
 import { matchesSelectedTags, useRecipeStore } from '@/stores/recipe'
 
 describe('core domain engine (unified material batches + inline timers + sidebar select modes)', () => {
-  it('normalizes synonymous and homophone Chinese ingredients & condiments', () => {
-    expect(normalizeIngredient('西红柿').standardName).toBe('番茄')
-    expect(normalizeIngredient('洋芋').standardName).toBe('马铃薯')
-    expect(normalizeIngredient('耗油').standardName).toBe('蚝油')
-    expect(normalizeIngredient('柱候酱').standardName).toBe('柱侯酱')
+  it('preserves user-typed ingredient names verbatim while inferring aisle categories', () => {
+    expect(normalizeIngredient('豆腐')).toMatchObject({
+      standardName: '豆腐',
+      category: '豆制品冷藏',
+    })
+    expect(normalizeIngredient('西红柿')).toMatchObject({
+      standardName: '西红柿',
+      category: '蔬果区',
+    })
+    expect(normalizeIngredient('洋芋')).toMatchObject({
+      standardName: '洋芋',
+      category: '蔬果区',
+    })
+    expect(normalizeIngredient('耗油')).toMatchObject({
+      standardName: '耗油',
+      category: '粮油调味',
+    })
   })
 
   it('tokenizes inline time phrases in step text into clickable timer tags', () => {
@@ -66,7 +78,7 @@ describe('core domain engine (unified material batches + inline timers + sidebar
   it('derives normalized index entries from unified material batches', () => {
     const line1 = parseFreeIngredientLine('西红柿 2个去皮切块')
     expect(line1?.rawName).toBe('西红柿 2个去皮切块')
-    expect(line1?.standardName).toBe('番茄')
+    expect(line1?.standardName).toBe('西红柿')
     expect(line1?.amount).toBe(2)
 
     const derived = deriveIngredientsFromBowls([
@@ -75,7 +87,7 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     ])
     expect(derived).toHaveLength(3)
     expect(derived[1].standardName).toBe('柱侯酱')
-    expect(derived[2].standardName).toBe('蚝油')
+    expect(derived[2].standardName).toBe('耗油')
   })
 
   it('parses pasted memo text into unified material batches and timed step cards', () => {
@@ -265,14 +277,14 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     })
     await kitchen.addDishToEvent('demo-zhuhou-brisket', '主理人')
 
-    // 随手添加非菜谱杂项（餐巾纸为日用非入库项，快乐水归一化为可乐）
+    // 随手添加非菜谱杂项（餐巾纸为日用非入库项，快乐水与豆腐等均原样保留名称不自动改名）
     await kitchen.addManualShoppingItem('餐巾纸 2包')
     await kitchen.addManualShoppingItem('快乐水 2瓶')
 
     // 重新从饭局汇总清单时，随手添项不会丢失
     await kitchen.rebuildShoppingFromEvent()
     expect(kitchen.activeShoppingItems.some(i => i.standardName === '餐巾纸')).toBe(true)
-    expect(kitchen.activeShoppingItems.some(i => i.standardName === '可乐')).toBe(true)
+    expect(kitchen.activeShoppingItems.some(i => i.standardName === '快乐水')).toBe(true)
 
     // 常备调料默认折叠在 stapleShoppingItems，点击补货可移入待买区且再次汇总不退回
     const oysterStaple = kitchen.stapleShoppingItems.find(i => i.standardName === '蚝油')
@@ -472,12 +484,23 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     await kitchen.removeQuickMiscOption('鲜牛奶')
     expect(kitchen.quickMiscItems).not.toContain('鲜牛奶')
 
-    // 2. 购物分区自定义与重命名自动联动清单内商品
-    await kitchen.addManualShoppingItem('番茄 3个')
+    // 2. 购物分区自定义、行内上下箭头调量与原样保留「豆腐」名称
+    const tomatoItem = await kitchen.addManualShoppingItem('番茄 3个')
+    expect(tomatoItem?.displayAmount).toBe('3个')
+    await kitchen.adjustShoppingItemAmount(tomatoItem!.id, 1)
+    expect(kitchen.activeShoppingItems[0].displayAmount).toBe('4个')
+    await kitchen.adjustShoppingItemAmount(tomatoItem!.id, -1)
+    await kitchen.adjustShoppingItemAmount(tomatoItem!.id, -1)
+    expect(kitchen.activeShoppingItems[0].displayAmount).toBe('2个')
+
     expect(kitchen.groupedShopping[0][0]).toBe('蔬果区')
     await kitchen.renameAisleCategory('蔬果区', '生鲜果蔬')
     expect(kitchen.groupedShopping[0][0]).toBe('生鲜果蔬')
     expect(kitchen.activeShoppingItems[0].category).toBe('生鲜果蔬')
+
+    const tofuItem = await kitchen.addManualShoppingItem('豆腐')
+    expect(tofuItem?.standardName).toBe('豆腐')
+    expect(tofuItem?.category).toBe('豆制品冷藏')
 
     // 3. 人名与具体忌口分离录入与按人归组
     await auth.addPersonTaboos('小帅', '香菜 葱')

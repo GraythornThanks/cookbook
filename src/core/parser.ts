@@ -48,18 +48,16 @@ export function parseFreeIngredientLine(lineText: string): RecipeIngredient | nu
   const splitMatch = cleaned.match(FREE_ING_SPLIT_RE)
   const headName = splitMatch ? splitMatch[1].trim() : cleaned
   const restText = splitMatch?.[2]?.trim() || '适量'
-  const norm = normalizeIngredient(cleaned)
   const headNorm = normalizeIngredient(headName)
-  const chosenNorm = headNorm.standardName !== headName ? headNorm : norm
 
   return {
     rawName: cleaned,
-    standardName: chosenNorm.standardName,
-    category: chosenNorm.category,
+    standardName: headName,
+    category: headNorm.category,
     amount: null,
     unit: '',
     amountText: restText,
-    role: chosenNorm.isDefaultStaple ? 'seasoning' : 'main',
+    role: headNorm.isDefaultStaple ? 'seasoning' : 'main',
   }
 }
 
