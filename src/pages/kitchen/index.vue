@@ -213,11 +213,44 @@ async function saveShopItemEdit(id: string) {
   editingShopId.value = ''
 }
 
-async function handleClearChecked() {
-  const removed = await kitchenStore.clearCheckedShoppingItems()
-  if (removed > 0) {
-    uni.showToast({ title: `已清理 ${removed} 项`, icon: 'none' })
+function handleClearShoppingToolbar() {
+  const total = kitchenStore.activeShoppingItems.length
+  if (total === 0) return
+
+  // 若既有已勾选项又有待买项，提供「仅清理已购」与「清空全部」两种快捷动作
+  if (checkedCount.value > 0 && unboughtCount.value > 0 && typeof uni.showActionSheet === 'function') {
+    uni.showActionSheet({
+      itemList: [`仅清理已购 (${checkedCount.value}项)`, `清空整份清单 (${total}项)`],
+      itemColor: '#ef4444',
+      success: async (res) => {
+        if (res.tapIndex === 0) {
+          const removed = await kitchenStore.clearCheckedShoppingItems()
+          if (removed > 0) uni.showToast({ title: `已清理 ${removed} 项`, icon: 'none' })
+        } else if (res.tapIndex === 1) {
+          editingShopId.value = ''
+          const removed = await kitchenStore.clearAllShoppingItems()
+          if (removed > 0) uni.showToast({ title: '清单已清空', icon: 'none' })
+        }
+      },
+    })
+    return
   }
+
+  uni.showModal({
+    title: '清空待买清单',
+    content: `确定清空当前清单中的全部 ${total} 项吗？`,
+    confirmText: '清空',
+    confirmColor: '#ef4444',
+    success: async (res) => {
+      if (res.confirm) {
+        editingShopId.value = ''
+        const removed = await kitchenStore.clearAllShoppingItems()
+        if (removed > 0) {
+          uni.showToast({ title: '清单已清空', icon: 'none' })
+        }
+      }
+    },
+  })
 }
 
 async function handleRestock() {
@@ -574,9 +607,8 @@ function goEventsTab() {
             <AppIcon name="copy" :size="19" color="#262322" />
           </view>
           <view
-            v-if="checkedCount > 0"
             class="icon-btn icon-btn--danger"
-            @click="handleClearChecked"
+            @click="handleClearShoppingToolbar"
           >
             <AppIcon name="trash" :size="19" color="#ef4444" />
           </view>

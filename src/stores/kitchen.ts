@@ -886,6 +886,14 @@ export const useKitchenStore = defineStore('kitchen', () => {
     return removed
   }
 
+  async function clearAllShoppingItems(): Promise<number> {
+    const count = shoppingItems.value.length
+    if (count === 0) return 0
+    shoppingItems.value = []
+    await repository.saveShoppingList([])
+    return count
+  }
+
   async function toggleShoppingCheck(id: string): Promise<void> {
     const target = shoppingItems.value.find(i => i.id === id)
     if (target) {
@@ -1259,6 +1267,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
     adjustShoppingItemAmount,
     removeShoppingItem,
     clearCheckedShoppingItems,
+    clearAllShoppingItems,
     toggleShoppingCheck,
     buildShoppingShareText,
     restockCheckedToFridge,

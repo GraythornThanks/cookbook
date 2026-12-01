@@ -496,6 +496,10 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     expect(tofuItem?.standardName).toBe('豆腐')
     expect(tofuItem?.category).toBe('豆制品冷藏')
 
+    // 一键清空全部待买清单
+    expect(await kitchen.clearAllShoppingItems()).toBe(2)
+    expect(kitchen.activeShoppingItems).toHaveLength(0)
+
     // 3. 人名与具体忌口分离录入与按人归组
     await auth.addPersonTaboos('小帅', '香菜 葱')
     await auth.addPersonTaboos('小美', '葱、姜')
