@@ -166,7 +166,7 @@ export const useRecipeStore = defineStore('recipe', () => {
     extraTags?: string[],
   ): Promise<number> {
     await ensureLoaded()
-    const tagSet = new Set(managedTags.value)
+    const tagSet = new Set(mode === 'replace' ? [] : managedTags.value)
     if (extraTags) {
       for (const t of extraTags) {
         if (t && t !== '全部' && t !== '招牌') tagSet.add(t)

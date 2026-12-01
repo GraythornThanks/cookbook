@@ -35,13 +35,14 @@ describe('core domain engine (unified material batches + inline timers + sidebar
   it('tokenizes inline time phrases in step text into clickable timer tags', () => {
     const segs = buildStepSegments({
       stepNo: 2,
-      text: '大火滚煮 8 分钟至汤白，下豆腐再炖 5 分钟即可。',
+      text: '茄子一分为八，大火滚煮 8 分钟至汤白，下豆腐再炖 5 分钟十分入味，最后 15s 出锅。',
       timerSeconds: 480,
     })
     const timerSegs = segs.filter(s => s.type === 'timer')
-    expect(timerSegs).toHaveLength(2)
+    expect(timerSegs).toHaveLength(3)
     expect(timerSegs[0]).toMatchObject({ label: '8分钟', seconds: 480 })
     expect(timerSegs[1]).toMatchObject({ label: '5分钟', seconds: 300 })
+    expect(timerSegs[2]).toMatchObject({ label: '15s', seconds: 15 })
   })
 
   it('supports single-select on tag row click and multi-select intersection via checkbox toggle', () => {

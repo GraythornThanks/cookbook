@@ -232,7 +232,7 @@ function confirmReplaceImport() {
         <view class="flex items-center gap-2.5 min-w-0">
           <AppIcon name="cloud" :size="22" :color="isCloudOnline ? '#059669' : '#7a736e'" />
           <text class="text-base font-bold text-ink">主理人</text>
-          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.15</text>
+          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.16</text>
         </view>
 
         <view class="flex items-center gap-2 shrink-0">
@@ -300,7 +300,7 @@ function confirmReplaceImport() {
         <view class="flex items-center gap-2.5 min-w-0">
           <AppIcon name="cloud" :size="20" color="#7a736e" />
           <text class="text-base font-bold text-ink">本机离线模式</text>
-          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.15</text>
+          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.16</text>
         </view>
         <view class="icon-btn icon-btn--sm icon-btn--soft">
           <AppIcon name="key" :size="17" color="#e06d3b" />
@@ -469,9 +469,9 @@ function confirmReplaceImport() {
       <view v-if="showImportPanel" class="pt-3 border-t border-gray-100 flex flex-col gap-3">
         <textarea
           v-model="importJsonText"
-          class="w-full h-36 bg-gray-50 rounded-2xl p-3 text-sm leading-relaxed border border-gray-200"
+          class="w-full box-border h-36 bg-gray-50 rounded-2xl p-3 text-sm leading-relaxed border border-gray-200"
           placeholder="粘贴 JSON 备份文本..."
-          maxlength="200000"
+          :maxlength="-1"
         />
         <view class="flex gap-3">
           <view

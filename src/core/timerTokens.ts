@@ -28,7 +28,7 @@ const CN_DIGIT_MAP: Record<string, number> = {
 }
 
 const INLINE_TIME_RE =
-  /(\d+(?:\.\d+)?|[一二两三四五六七八九十])\s*(小时|分钟|分半钟?|分(?!熟|之|成)|秒|min|s|h)(?![a-zA-Z])/gi
+  /(?:(\d+(?:\.\d+)?)\s*(小时|分钟|分半钟?|分(?!熟|之|成|为|开)|秒|min|s|h)|([一二两三四五六七八九十])\s*(小时|分钟|分半钟?))(?![a-zA-Z])/gi
 
 export function unitToSeconds(rawNum: string | number, rawUnit: string): number {
   const num =
@@ -69,8 +69,8 @@ export function buildStepSegments(step: RecipeStep): StepSegment[] {
   let match = INLINE_TIME_RE.exec(text)
   while (match !== null) {
     const fullMatch = match[0]
-    const rawNum = match[1]
-    const unit = match[2]
+    const rawNum = match[1] || match[3]
+    const unit = match[2] || match[4]
     const seconds = unitToSeconds(rawNum, unit)
     const start = match.index
 

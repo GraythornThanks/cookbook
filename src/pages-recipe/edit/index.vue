@@ -398,6 +398,9 @@ async function performAutoSave(allowUntitledFallback = false): Promise<void> {
 
   const currentSnap = computeFormSnapshot()
   if (currentSnap === lastSavedSnapshot && editingId.value) {
+    if (!autoSaveTimer) {
+      autoSaveState.value = lastSavedTime.value ? 'saved' : 'idle'
+    }
     return
   }
 
@@ -427,8 +430,10 @@ async function performAutoSave(allowUntitledFallback = false): Promise<void> {
   autoSaveState.value = 'saving'
   lastSavedSnapshot = currentSnap
   await recipeStore.upsertRecipe(payload)
-  autoSaveState.value = 'saved'
-  lastSavedTime.value = formatNowClock()
+  if (!autoSaveTimer) {
+    autoSaveState.value = 'saved'
+    lastSavedTime.value = formatNowClock()
+  }
 }
 
 function scheduleAutoSave() {
@@ -436,6 +441,9 @@ function scheduleAutoSave() {
   const { trimmedTitle, hasAnyBodyContent } = collectNormalizedParts()
   if (!trimmedTitle && !editingId.value) {
     autoSaveState.value = hasAnyBodyContent ? 'waiting_title' : 'idle'
+    return
+  }
+  if (editingId.value && computeFormSnapshot() === lastSavedSnapshot) {
     return
   }
   autoSaveState.value = 'saving'
