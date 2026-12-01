@@ -2,8 +2,8 @@
   "name": "私房食谱助手",
   "appid": "",
   "description": "个人私房菜本与好友聚餐点菜厨房助手",
-  "versionName": "0.3.17",
-  "versionCode": "317",
+  "versionName": "0.3.18",
+  "versionCode": "318",
   "transformPx": false,
   "mp-weixin": {
     "appid": "wx82d86bd55c7064bf",

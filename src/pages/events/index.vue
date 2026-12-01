@@ -4,6 +4,7 @@ import { onLoad, onShareAppMessage, onShow } from '@dcloudio/uni-app'
 import { deviceAdapter } from '@/adapters/device'
 import AppIcon from '@/components/AppIcon.vue'
 import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
+import MealDatePicker from '@/components/MealDatePicker.vue'
 import { useDragSort } from '@/composables/useDragSort'
 import { normalizeIngredient } from '@/core/dict/ingredients'
 import { detectRecipeTabooConflicts, parseTabooRule } from '@/core/taboo'
@@ -205,17 +206,19 @@ function inferDefaultMealSlot(): MealSlot {
   return '宵夜'
 }
 
+function formatLocalToday(): string {
+  const now = new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`
+}
+
 function openCreatePanel() {
   showEditMetaPanel.value = false
   createDraft.title = ''
-  createDraft.mealDate = new Date().toISOString().slice(0, 10)
+  createDraft.mealDate = formatLocalToday()
   createDraft.mealSlot = inferDefaultMealSlot()
   createDraft.headcount = ''
   showCreatePanel.value = !showCreatePanel.value
-}
-
-function onCreateDateChange(e: { detail: { value: string } }) {
-  createDraft.mealDate = e.detail.value
 }
 
 async function submitCreateEvent() {
@@ -243,10 +246,6 @@ function toggleEditMeta() {
     editMetaDraft.headcount = evt.value.headcount ?? ''
   }
   showEditMetaPanel.value = !showEditMetaPanel.value
-}
-
-function onEditDateChange(e: { detail: { value: string } }) {
-  editMetaDraft.mealDate = e.detail.value
 }
 
 async function saveEventMeta() {
@@ -534,12 +533,7 @@ function goRecipeDetail(recipeId: string) {
         </view>
 
         <view class="flex items-center justify-between gap-2 flex-wrap">
-          <picker mode="date" :value="createDraft.mealDate" @change="onCreateDateChange">
-            <view class="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-sm text-ink font-medium flex items-center gap-1.5">
-              <AppIcon name="calendar" :size="16" color="#e06d3b" />
-              <text>{{ createDraft.mealDate }}</text>
-            </view>
-          </picker>
+          <MealDatePicker v-model="createDraft.mealDate" variant="soft" />
 
           <view class="flex items-center gap-1.5">
             <text
@@ -656,12 +650,7 @@ function goRecipeDetail(recipeId: string) {
           />
         </view>
         <view class="flex items-center justify-between gap-2 flex-wrap">
-          <picker mode="date" :value="editMetaDraft.mealDate" @change="onEditDateChange">
-            <view class="bg-white border border-gray-200 rounded-xl px-3 py-1 text-sm text-ink flex items-center gap-1.5">
-              <AppIcon name="calendar" :size="15" color="#e06d3b" />
-              <text>{{ editMetaDraft.mealDate }}</text>
-            </view>
-          </picker>
+          <MealDatePicker v-model="editMetaDraft.mealDate" variant="white" />
           <view class="flex items-center gap-1.5">
             <text
               v-for="slot in MEAL_SLOTS"
