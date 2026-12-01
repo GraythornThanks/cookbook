@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { deviceAdapter } from '@/adapters/device'
+import AppIcon from '@/components/AppIcon.vue'
 import StepFlowArrow from '@/components/StepFlowArrow.vue'
 import { QUICK_BOTTLE_CONDIMENTS } from '@/core/dict/ingredients'
-import {
-  deriveIngredientsFromBowls,
-  extractTimerSeconds,
-  parseRecipeText,
-} from '@/core/parser'
+import { deriveIngredientsFromBowls, extractTimerSeconds, parseRecipeText } from '@/core/parser'
 import { useRecipeStore } from '@/stores/recipe'
 import type { IngredientBowl, Recipe, RecipeStep } from '@/types/domain'
 
-interface LineItemDraft {
+const recipeStore = useRecipeStore()
+
+let uidSeed = 0
+const nextUid = (prefix: string) => `${prefix}-${Date.now()}-${++uidSeed}`
+
+interface BatchItemRow {
   uid: string
   text: string
 }
@@ -21,7 +22,7 @@ interface BatchCardDraft {
   uid: string
   name: string
   showQuickPicker: boolean
-  items: LineItemDraft[]
+  items: BatchItemRow[]
 }
 
 interface StepCardDraft {
@@ -30,11 +31,8 @@ interface StepCardDraft {
   timerSeconds: number | ''
 }
 
-const recipeStore = useRecipeStore()
-
 const editingId = ref('')
-const showPasteDrawer = ref(false)
-const rawMemo = ref('')
+const isEditMode = computed(() => Boolean(editingId.value))
 
 const title = ref('')
 const coverImage = ref('')
@@ -43,23 +41,12 @@ const selectedTags = ref<string[]>([])
 const quickTagInput = ref('')
 const note = ref('')
 
-let uidSeed = 1
-function nextUid(prefix: string): string {
-  uidSeed += 1
-  return `${prefix}-${Date.now()}-${uidSeed}`
-}
-
-function createEmptyBatch(): BatchCardDraft {
-  return {
-    uid: nextUid('batch'),
-    name: '',
-    showQuickPicker: false,
-    items: [
-      { uid: nextUid('item'), text: '' },
-      { uid: nextUid('item'), text: '' },
-    ],
-  }
-}
+const createEmptyBatch = (): BatchCardDraft => ({
+  uid: nextUid('batch'),
+  name: '',
+  showQuickPicker: false,
+  items: [{ uid: nextUid('item'), text: '' }],
+})
 
 const batchCards = ref<BatchCardDraft[]>([createEmptyBatch()])
 
@@ -67,34 +54,37 @@ const stepCards = ref<StepCardDraft[]>([
   { uid: nextUid('step'), text: '', timerSeconds: '' },
 ])
 
-const isEditMode = computed(() => Boolean(editingId.value))
+const showPasteDrawer = ref(false)
+const rawMemo = ref('')
 
 const selectableTags = computed(() => {
-  const list = [...recipeStore.managedTags]
+  const merged = [...recipeStore.allIngredientTags]
   for (const t of selectedTags.value) {
-    if (!list.includes(t)) list.push(t)
+    if (!merged.includes(t)) merged.push(t)
   }
-  return list
+  return merged
 })
 
 onLoad(async (query) => {
   await recipeStore.ensureLoaded()
-  const targetId = (query?.id as string) || ''
-  if (!targetId) return
+  const id = typeof query?.id === 'string' ? query.id : ''
+  if (!id) return
 
-  const existing = recipeStore.getById(targetId)
+  const existing = recipeStore.getById(id)
   if (!existing) return
 
   editingId.value = existing.id
+  uni.setNavigationBarTitle({ title: '编辑食谱' })
+
   title.value = existing.title
   coverImage.value = existing.coverImage || ''
   isSignature.value = existing.isSignature
   selectedTags.value = [...existing.tags]
-  note.value = existing.note ?? existing.pinnedTip ?? ''
+  note.value = existing.note || existing.pinnedTip || ''
 
   if (existing.ingredientBowls && existing.ingredientBowls.length > 0) {
     batchCards.value = existing.ingredientBowls.map(b => ({
-      uid: nextUid('batch'),
+      uid: b.id || nextUid('batch'),
       name: /^(?:碗|材料)\s*\d+$/.test(b.name) ? '' : b.name,
       showQuickPicker: false,
       items:
@@ -104,30 +94,42 @@ onLoad(async (query) => {
     }))
   }
 
-  stepCards.value =
-    existing.steps.length > 0
-      ? existing.steps.map(st => ({
-          uid: nextUid('step'),
-          text: st.text,
-          timerSeconds: st.timerSeconds ?? '',
-        }))
-      : [{ uid: nextUid('step'), text: '', timerSeconds: '' }]
-
-  uni.setNavigationBarTitle({ title: '编辑私房菜' })
+  if (existing.steps.length > 0) {
+    stepCards.value = existing.steps.map(s => ({
+      uid: nextUid('step'),
+      text: s.text,
+      timerSeconds: s.timerSeconds ?? '',
+    }))
+  }
 })
 
 onShow(async () => {
   await recipeStore.ensureLoaded()
-  if (!editingId.value && selectedTags.value.length > 0) {
-    selectedTags.value = selectedTags.value.filter(t => recipeStore.managedTags.includes(t))
-  }
 })
 
-async function handleUploadCover() {
-  const picked = await deviceAdapter.pickRecipeImage()
-  if (picked) {
-    coverImage.value = picked
-  }
+function handleUploadCover() {
+  uni.chooseImage({
+    count: 1,
+    sizeType: ['compressed'],
+    sourceType: ['album', 'camera'],
+    success: (res) => {
+      const tempPath = res.tempFilePaths?.[0]
+      if (!tempPath) return
+      if (typeof uni.saveFile === 'function') {
+        uni.saveFile({
+          tempFilePath: tempPath,
+          success: (saved) => {
+            coverImage.value = saved.savedFilePath || tempPath
+          },
+          fail: () => {
+            coverImage.value = tempPath
+          },
+        })
+      } else {
+        coverImage.value = tempPath
+      }
+    },
+  })
 }
 
 function previewUploadedCover() {
@@ -140,12 +142,24 @@ function goTagManager() {
 }
 
 function fillSampleMemo() {
-  rawMemo.value = `# 柱侯酱焖牛腩\n主料：\n牛腩 600g切块\n配料：\n白萝卜 1根切滚刀块\n生姜 5片、蒜子 6瓣\n香料：\n八角 1颗、香叶 2片\n调料：\n柱侯酱 2大勺、蚝油 1勺、生抽 1勺、料酒 1圈、冰糖 4颗\n做法：\n1. 牛腩冷水下锅淋料酒焯水 5 分钟洗净\n2. 爆香蒜子香料与牛腩，加入柱侯酱与蚝油炒香，加水慢炖 45 分钟\n3. 下白萝卜继续焖煮 15 分钟收浓汤汁`
+  rawMemo.value = `# 柱侯酱焖牛腩
+主料：
+牛腩 600g切块
+配料：
+白萝卜 1根滚刀块、姜片 5片
+香料：
+八角 1颗、桂皮 1小段、香叶 2片
+调料：
+柱侯酱 2大勺、蚝油 1勺、生抽 1勺、冰糖 4颗
+做法：
+1. 牛腩冷水下锅加姜片料酒焯水 5 分钟捞出洗净
+2. 热锅炒香姜片香料，下牛腩与调料翻炒均匀，加热水慢炖 50 分钟
+3. 下入白萝卜继续焖煮 15 分钟大火收汁即可`
 }
 
 function applyParsedMemo() {
   if (!rawMemo.value.trim()) {
-    uni.showToast({ title: '请先粘贴菜谱文本', icon: 'none' })
+    uni.showToast({ title: '请先粘贴食谱文本', icon: 'none' })
     return
   }
 
@@ -298,7 +312,7 @@ function adjustStepTimer(card: StepCardDraft, deltaSec: number) {
 
 function formatTimerHint(sec: number | ''): string {
   const val = Number(sec)
-  if (!val || val <= 0) return '未设定时'
+  if (!val || val <= 0) return ''
   const m = Math.floor(val / 60)
   const s = val % 60
   if (m > 0 && s > 0) return `${m}分${s}秒`
@@ -333,7 +347,7 @@ async function saveRecipeForm() {
     }))
 
   if (validSteps.length === 0) {
-    uni.showToast({ title: '请至少填写 1 张步骤卡片', icon: 'none' })
+    uni.showToast({ title: '请至少填写 1 步做法', icon: 'none' })
     return
   }
 
@@ -355,7 +369,7 @@ async function saveRecipeForm() {
   }
 
   await recipeStore.upsertRecipe(payload)
-  uni.showToast({ title: isEditMode.value ? '修改已保存' : '已收入私房菜本', icon: 'success' })
+  uni.showToast({ title: isEditMode.value ? '已保存' : '已收入菜本', icon: 'success' })
   setTimeout(() => {
     uni.navigateBack()
   }, 350)
@@ -363,115 +377,113 @@ async function saveRecipeForm() {
 </script>
 
 <template>
-  <view class="px-3 py-2.5 pb-24 flex flex-col gap-3">
+  <view class="px-4 py-4 pb-28 flex flex-col gap-4">
     <!-- 顶部快捷入口：备忘录文本粘贴智能拆解 -->
-    <view class="bg-white rounded-xl p-3.5 shadow-sm border border-gray-100">
+    <view class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
       <view
         class="flex items-center justify-between"
         @click="showPasteDrawer = !showPasteDrawer"
       >
-        <view>
-          <view class="text-sm font-bold text-brand">文本粘贴拆解</view>
-          <view class="text-xs text-muted mt-0.5">
-            粘贴备忘录文字可一键拆入下方各批材料与步骤卡
+        <view class="flex items-center gap-2.5">
+          <view class="icon-btn icon-btn--sm icon-btn--soft">
+            <AppIcon name="paste" :size="18" color="#e06d3b" />
+          </view>
+          <view>
+            <view class="text-base font-bold text-ink">粘贴文本拆解</view>
+            <view class="text-sm text-muted">备忘录食谱自动拆入材料与步骤</view>
           </view>
         </view>
-        <text class="text-xs font-semibold text-brand px-2 py-1 bg-brandLight rounded-lg">
-          {{ showPasteDrawer ? '收起 ▲' : '展开 ▼' }}
-        </text>
+        <AppIcon
+          :name="showPasteDrawer ? 'chevron-up' : 'chevron-down'"
+          :size="20"
+          color="#e06d3b"
+        />
       </view>
 
-      <view v-if="showPasteDrawer" class="mt-3 pt-2.5 border-t border-gray-100">
-        <view class="flex items-center justify-between mb-1.5">
-          <text class="text-xs text-muted">支持按标题（如 主料：/ 调料：）自动分批：</text>
-          <text class="text-xs text-brand font-medium" @click="fillSampleMemo">填入示例</text>
+      <view v-if="showPasteDrawer" class="mt-3.5 pt-3.5 border-t border-gray-100">
+        <view class="flex items-center justify-between mb-2">
+          <text class="text-sm text-muted">按标题（主料：/ 调料：）自动分批</text>
+          <text class="text-sm text-brand font-semibold" @click="fillSampleMemo">示例</text>
         </view>
         <textarea
           v-model="rawMemo"
-          class="w-full h-36 bg-gray-50 rounded-xl p-2.5 text-xs leading-relaxed border border-gray-200"
-          placeholder="例如：&#10;# 柱侯酱焖牛腩&#10;主料：&#10;牛腩 600g切块&#10;调料：&#10;柱侯酱 2大勺、蚝油 1勺、生抽 1勺&#10;做法：&#10;1. 冷水焯水 5 分钟&#10;2. 炒香慢炖 45 分钟"
+          class="w-full h-40 bg-gray-50 rounded-2xl p-3 text-sm leading-relaxed border border-gray-200"
+          placeholder="粘贴整段菜谱文字..."
           maxlength="3000"
         />
         <view
-          class="mt-2 bg-brand text-white text-center py-2 rounded-xl text-xs font-bold"
+          class="mt-3 bg-brand text-white py-3 rounded-2xl text-base font-bold flex items-center justify-center gap-2"
           @click="applyParsedMemo"
         >
-          拆解并填入下方表单
+          <AppIcon name="check" :size="20" color="#ffffff" :stroke-width="2.4" />
+          <text>拆解填入</text>
         </view>
       </view>
     </view>
 
-    <!-- 卡片一：基础信息、自定义图片上传与食材标签 -->
-    <view class="bg-white rounded-xl p-3.5 shadow-sm flex flex-col gap-3">
-      <view class="flex items-center justify-between">
-        <text class="text-sm font-bold text-ink">基础信息</text>
+    <!-- 卡片一：基础信息、图片上传与食材标签 -->
+    <view class="bg-white rounded-2xl p-4 shadow-sm flex flex-col gap-4 border border-gray-100">
+      <view class="flex items-center gap-2.5">
+        <input
+          v-model="title"
+          placeholder="菜谱名称（如：柱侯酱焖牛腩）"
+          class="flex-1 bg-gray-50 rounded-2xl px-3.5 py-2.5 text-base border border-gray-200 font-bold h-11"
+        />
         <view
-          class="px-2.5 py-0.5 rounded-full text-xs font-semibold"
-          :class="isSignature ? 'bg-brand text-white' : 'bg-gray-100 text-muted'"
+          class="icon-btn"
+          :class="isSignature ? 'icon-btn--brand' : 'icon-btn--muted'"
           @click="isSignature = !isSignature"
         >
-          {{ isSignature ? '招牌拿手菜' : '设为招牌菜' }}
+          <AppIcon
+            :name="isSignature ? 'star-fill' : 'star'"
+            :size="20"
+            :color="isSignature ? '#ffffff' : '#7a736e'"
+          />
         </view>
       </view>
 
+      <!-- 图片上传：纯图标交互 -->
       <view>
-        <text class="text-xs font-medium text-muted">菜谱名称 *</text>
-        <input
-          v-model="title"
-          placeholder="如：柱侯酱焖牛腩、鲫鱼豆腐汤"
-          class="bg-gray-50 rounded-xl px-3 py-2 text-sm mt-1 border border-gray-200 font-medium"
-        />
-      </view>
-
-      <view>
-        <text class="text-xs font-medium text-muted">菜谱图片（选填，不传不显示）</text>
-        <view v-if="coverImage" class="mt-1.5 flex items-center gap-3">
+        <view v-if="coverImage" class="flex items-center gap-3">
           <image
             :src="coverImage"
             mode="aspectFill"
-            class="w-20 h-20 rounded-xl border border-gray-200"
+            class="w-24 h-24 rounded-2xl border border-gray-200"
             @click="previewUploadedCover"
           />
-          <view class="flex flex-col gap-1.5">
-            <text
-              class="text-xs bg-gray-100 text-ink px-3 py-1 rounded-lg text-center font-medium"
-              @click="handleUploadCover"
-            >
-              更换图片
-            </text>
-            <text
-              class="text-xs bg-red-50 text-red-500 px-3 py-1 rounded-lg text-center"
-              @click="coverImage = ''"
-            >
-              移除图片
-            </text>
+          <view class="flex items-center gap-2.5">
+            <view class="icon-btn icon-btn--muted" @click="handleUploadCover">
+              <AppIcon name="camera" :size="20" color="#262322" />
+            </view>
+            <view class="icon-btn icon-btn--danger" @click="coverImage = ''">
+              <AppIcon name="trash" :size="20" color="#ef4444" />
+            </view>
           </view>
         </view>
         <view
           v-else
-          class="mt-1.5 border border-dashed border-gray-300 bg-gray-50 rounded-xl py-3 text-center text-xs text-muted"
+          class="border border-dashed border-gray-300 bg-gray-50 rounded-2xl py-4 flex items-center justify-center gap-2 text-sm text-muted"
           @click="handleUploadCover"
         >
-          + 上传菜谱成品图片
+          <AppIcon name="camera" :size="20" color="#7a736e" />
+          <text>成品配图（选填）</text>
         </view>
       </view>
 
+      <!-- 食材标签 -->
       <view>
-        <view class="flex items-center justify-between">
-          <text class="text-xs font-medium text-muted">食材标签（可多选）</text>
-          <text
-            class="text-xs text-brand font-semibold"
-            @click="goTagManager"
-          >
-            管理标签 ➔
-          </text>
+        <view class="flex items-center justify-between mb-2">
+          <text class="text-sm font-semibold text-muted">分类标签</text>
+          <view class="icon-btn icon-btn--sm icon-btn--soft" @click="goTagManager">
+            <AppIcon name="sliders" :size="16" color="#e06d3b" />
+          </view>
         </view>
 
-        <view v-if="selectableTags.length > 0" class="flex flex-wrap gap-1 mt-1.5">
+        <view v-if="selectableTags.length > 0" class="flex flex-wrap gap-2">
           <text
             v-for="tag in selectableTags"
             :key="tag"
-            class="px-2 py-0.5 rounded-full text-xs font-medium"
+            class="px-3 py-1 rounded-full text-sm font-medium"
             :class="
               selectedTags.includes(tag) ? 'bg-brand text-white' : 'bg-gray-100 text-muted'
             "
@@ -481,88 +493,82 @@ async function saveRecipeForm() {
           </text>
         </view>
 
-        <view class="flex gap-2 mt-2">
+        <view class="flex items-center gap-2 mt-3">
           <input
             v-model="quickTagInput"
-            placeholder="快捷新建标签（如：🦆 鸭肉）"
-            class="flex-1 bg-gray-50 rounded-xl px-3 py-1.5 text-xs border border-gray-200"
+            placeholder="新建标签（如：🦆 鸭肉）"
+            class="flex-1 bg-gray-50 rounded-2xl px-3.5 py-2 text-sm border border-gray-200 h-10"
             maxlength="16"
             @confirm="addQuickTag"
           />
-          <view
-            class="bg-gray-100 text-ink px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center"
-            @click="addQuickTag"
-          >
-            + 新建
+          <view class="icon-btn icon-btn--muted" @click="addQuickTag">
+            <AppIcon name="plus" :size="20" color="#262322" />
           </view>
         </view>
       </view>
 
       <view>
-        <text class="text-xs font-medium text-muted">备注</text>
         <textarea
           v-model="note"
           auto-height
-          placeholder="选填，记录火候心得、口味微调或注意事项"
-          class="w-full min-h-14 bg-gray-50 rounded-xl p-2.5 text-xs leading-relaxed mt-1 border border-gray-200"
+          placeholder="心得备注（选填，如火候或口味要点）"
+          class="w-full min-h-16 bg-gray-50 rounded-2xl p-3 text-sm leading-relaxed border border-gray-200"
           maxlength="500"
         />
       </view>
     </view>
 
-    <!-- 区域二：统一的「分批材料」卡片组（不强行区分碗或瓶罐，按批自由组织） -->
-    <view class="flex flex-col gap-2.5">
-      <view class="flex items-center justify-between px-0.5">
-        <text class="text-sm font-bold text-ink">食材用料（共 {{ batchCards.length }} 批）</text>
-        <text class="text-xs text-muted">按碗、盘或调料批次自由分组</text>
+    <!-- 区域二：分批材料卡片组 -->
+    <view class="flex flex-col gap-3.5">
+      <view class="flex items-center justify-between px-1">
+        <text class="text-base font-bold text-ink">用料（{{ batchCards.length }}）</text>
       </view>
 
       <view
         v-for="(batch, bIdx) in batchCards"
         :key="batch.uid"
-        class="bg-white rounded-xl p-3.5 shadow-sm border border-gray-100"
+        class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100"
       >
-        <!-- 第 1 行：材料序号 + 自由名称输入（不截断）+ 调序/删除 -->
-        <view class="flex items-center gap-1.5 mb-2">
-          <text class="bg-brandLight text-brand text-xs font-bold px-2 py-1 rounded-lg whitespace-nowrap shrink-0">
-            材料 {{ bIdx + 1 }}
+        <view class="flex items-center gap-2 mb-3">
+          <text class="bg-brandLight text-brand text-sm font-bold px-2.5 py-1.5 rounded-xl whitespace-nowrap shrink-0">
+            #{{ bIdx + 1 }}
           </text>
           <input
             v-model="batch.name"
-            placeholder="分组名称（选填）"
-            class="flex-1 min-w-0 bg-gray-50 rounded-lg px-2.5 py-1 text-xs border border-gray-200"
+            placeholder="分组名（选填）"
+            class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 py-2 text-sm border border-gray-200 h-10"
           />
-          <view class="flex items-center gap-1 shrink-0">
-            <text
+          <view class="flex items-center gap-1.5 shrink-0">
+            <view
               v-if="bIdx > 0"
-              class="text-xs bg-gray-100 text-ink px-1.5 py-1 rounded-lg"
+              class="icon-btn icon-btn--sm icon-btn--muted"
               @click="moveBatchCard(bIdx, -1)"
             >
-              ↑
-            </text>
-            <text
+              <AppIcon name="arrow-up" :size="16" color="#262322" />
+            </view>
+            <view
               v-if="bIdx < batchCards.length - 1"
-              class="text-xs bg-gray-100 text-ink px-1.5 py-1 rounded-lg"
+              class="icon-btn icon-btn--sm icon-btn--muted"
               @click="moveBatchCard(bIdx, 1)"
             >
-              ↓
-            </text>
-            <text
-              class="text-xs bg-red-50 text-red-500 px-2 py-1 rounded-lg"
+              <AppIcon name="arrow-down" :size="16" color="#262322" />
+            </view>
+            <view
+              class="icon-btn icon-btn--sm icon-btn--danger"
               @click="removeBatchCard(bIdx)"
             >
-              删除
-            </text>
+              <AppIcon name="trash" :size="16" color="#ef4444" />
+            </view>
           </view>
         </view>
 
-        <!-- 第 2 行：备选名称胶囊（主料 / 配料 / 香料 / 调料 / 可选）+ 常用调料开关 -->
-        <view class="flex items-center justify-between gap-1.5 mb-2.5">
-          <view class="flex items-center gap-1 flex-wrap">
+        <!-- 预设批次名 + 调料快选开关 -->
+        <view class="flex items-center justify-between gap-2 mb-3">
+          <view class="flex items-center gap-1.5 flex-wrap">
             <text
               v-for="preset in BATCH_NAME_PRESETS"
               :key="preset"
-              class="px-2 py-0.5 rounded-full text-xs font-medium"
+              class="px-3 py-1 rounded-full text-sm font-medium"
               :class="
                 batch.name === preset
                   ? 'bg-brand text-white'
@@ -574,8 +580,8 @@ async function saveRecipeForm() {
             </text>
           </view>
 
-          <text
-            class="text-xs px-2 py-0.5 rounded-lg font-medium shrink-0"
+          <view
+            class="px-3 py-1 rounded-xl text-sm font-medium shrink-0 flex items-center gap-1"
             :class="
               batch.showQuickPicker
                 ? 'bg-brand text-white'
@@ -583,19 +589,23 @@ async function saveRecipeForm() {
             "
             @click="batch.showQuickPicker = !batch.showQuickPicker"
           >
-            常用调料
-          </text>
+            <text>调料</text>
+            <AppIcon
+              :name="batch.showQuickPicker ? 'chevron-up' : 'chevron-down'"
+              :size="14"
+              :color="batch.showQuickPicker ? '#ffffff' : '#262322'"
+            />
+          </view>
         </view>
 
-        <!-- 按需展开的常用调料快捷胶囊 -->
         <view
           v-if="batch.showQuickPicker"
-          class="flex flex-wrap gap-1.5 mb-2.5 p-2 bg-gray-50 rounded-xl"
+          class="flex flex-wrap gap-2 mb-3 p-3 bg-gray-50 rounded-2xl"
         >
           <text
             v-for="cond in QUICK_BOTTLE_CONDIMENTS"
             :key="cond"
-            class="px-2.5 py-0.5 rounded-full text-xs font-medium"
+            class="px-3 py-1 rounded-full text-sm font-medium"
             :class="
               isQuickItemInBatch(batch, cond)
                 ? 'bg-brand text-white'
@@ -607,7 +617,7 @@ async function saveRecipeForm() {
           </text>
         </view>
 
-        <view class="flex flex-col gap-1.5">
+        <view class="flex flex-col gap-2.5">
           <view
             v-for="(item, iIdx) in batch.items"
             :key="item.uid"
@@ -615,151 +625,157 @@ async function saveRecipeForm() {
           >
             <input
               v-model="item.text"
-              placeholder="自由输入，如：牛腩 600g / 柱侯酱 2大勺 / 蚝油 1勺"
-              class="flex-1 bg-gray-50 rounded-xl px-3 py-1.5 text-sm border border-gray-200"
+              placeholder="如：牛腩 600g / 生抽 1勺"
+              class="flex-1 bg-gray-50 rounded-xl px-3.5 py-2 text-base border border-gray-200 h-11"
               @confirm="addBatchItem(batch)"
             />
             <view
-              class="w-6 h-6 rounded-full bg-gray-100 text-muted flex items-center justify-center text-xs shrink-0"
+              class="icon-btn icon-btn--sm icon-btn--muted"
               @click="removeBatchItem(batch, iIdx)"
             >
-              ✕
+              <AppIcon name="close" :size="16" color="#7a736e" />
             </view>
           </view>
         </view>
 
         <view
-          class="mt-2 bg-gray-50 text-ink text-center py-1.5 rounded-xl text-xs font-semibold border border-gray-200"
+          class="mt-3 bg-gray-50 rounded-xl py-2.5 flex items-center justify-center border border-gray-200"
           @click="addBatchItem(batch)"
         >
-          + 添加一项材料
+          <AppIcon name="plus" :size="20" color="#262322" />
         </view>
       </view>
 
       <view
-        class="bg-white border-2 border-dashed border-brand text-brand text-center py-2.5 rounded-xl text-xs font-bold"
+        class="bg-white border-2 border-dashed border-brand rounded-2xl py-3 flex items-center justify-center"
         @click="addBatchCard"
       >
-        + 新增一批材料
+        <AppIcon name="plus" :size="22" color="#e06d3b" :stroke-width="2.4" />
       </view>
     </view>
 
-    <!-- 区域三：分卡片式结构化步骤填写区 -->
-    <view class="flex flex-col gap-2">
-      <view class="flex items-center justify-between px-0.5">
-        <text class="text-sm font-bold text-ink">烹饪步骤（共 {{ stepCards.length }} 张步骤卡）</text>
-        <text class="text-xs text-muted">每步独立卡片，可上下调序</text>
+    <!-- 区域三：烹饪步骤卡片组 -->
+    <view class="flex flex-col gap-3.5">
+      <view class="flex items-center justify-between px-1">
+        <text class="text-base font-bold text-ink">步骤（{{ stepCards.length }}）</text>
       </view>
 
       <view
         v-for="(card, idx) in stepCards"
         :key="card.uid"
-        class="relative bg-white rounded-xl p-3.5 shadow-sm border border-gray-100"
+        class="relative bg-white rounded-2xl p-4 shadow-sm border border-gray-100"
       >
-        <StepFlowArrow v-if="idx > 0" :offset-x="36" />
+        <StepFlowArrow v-if="idx > 0" :offset-x="40" />
 
-        <view class="flex items-center justify-between mb-2">
+        <view class="flex items-center justify-between mb-3">
           <view class="flex items-center gap-2">
-            <text class="bg-brand text-white text-xs font-bold px-2 py-0.5 rounded-full">
-              步骤 {{ idx + 1 }}
+            <text class="w-7 h-7 bg-brand text-white text-sm font-bold rounded-full flex items-center justify-center">
+              {{ idx + 1 }}
             </text>
             <text
               v-if="Number(card.timerSeconds) > 0"
-              class="text-xs text-brand bg-brandLight px-2 py-0.5 rounded-full font-medium"
+              class="text-sm text-brand bg-brandLight px-2.5 py-0.5 rounded-full font-semibold"
             >
-              {{ formatTimerHint(card.timerSeconds) }}
+              ⏱ {{ formatTimerHint(card.timerSeconds) }}
             </text>
           </view>
 
-          <view class="flex items-center gap-1">
-            <text
+          <view class="flex items-center gap-1.5">
+            <view
               v-if="idx > 0"
-              class="text-xs bg-gray-100 text-ink px-2 py-0.5 rounded-lg"
+              class="icon-btn icon-btn--sm icon-btn--muted"
               @click="moveStepCard(idx, -1)"
             >
-              ↑ 上移
-            </text>
-            <text
+              <AppIcon name="arrow-up" :size="16" color="#262322" />
+            </view>
+            <view
               v-if="idx < stepCards.length - 1"
-              class="text-xs bg-gray-100 text-ink px-2 py-0.5 rounded-lg"
+              class="icon-btn icon-btn--sm icon-btn--muted"
               @click="moveStepCard(idx, 1)"
             >
-              ↓ 下移
-            </text>
-            <text
-              class="text-xs bg-red-50 text-red-500 px-2 py-0.5 rounded-lg"
+              <AppIcon name="arrow-down" :size="16" color="#262322" />
+            </view>
+            <view
+              class="icon-btn icon-btn--sm icon-btn--danger"
               @click="removeStepCard(idx)"
             >
-              删除
-            </text>
+              <AppIcon name="trash" :size="16" color="#ef4444" />
+            </view>
           </view>
         </view>
 
         <textarea
           v-model="card.text"
           auto-height
-          :placeholder="`填写第 ${idx + 1} 步具体操作`"
-          class="w-full min-h-16 bg-gray-50 rounded-xl p-2.5 text-sm leading-snug border border-gray-200"
+          :placeholder="`第 ${idx + 1} 步做法...`"
+          class="w-full min-h-20 bg-gray-50 rounded-2xl p-3 text-base leading-relaxed border border-gray-200"
           maxlength="1000"
           @blur="autoDetectStepTimer(card)"
         />
 
-        <view class="flex items-center justify-between flex-wrap gap-2 mt-2 pt-2 border-t border-gray-100">
-          <view class="flex items-center gap-1.5">
-            <text class="text-xs text-muted">倒计时(秒)：</text>
+        <view class="flex items-center justify-between flex-wrap gap-2 mt-3 pt-3 border-t border-gray-100">
+          <view class="flex items-center gap-2">
+            <AppIcon name="timer" :size="18" color="#7a736e" />
             <input
               v-model.number="card.timerSeconds"
               type="number"
-              placeholder="可选"
-              class="w-14 bg-gray-50 rounded-lg px-2 py-0.5 text-xs text-center border border-gray-200"
+              placeholder="秒"
+              class="w-16 bg-gray-50 rounded-xl px-2.5 py-1.5 text-sm text-center border border-gray-200 h-9"
             />
           </view>
-          <view class="flex items-center gap-1">
+          <view class="flex items-center gap-1.5">
             <text
-              class="text-xs bg-gray-100 text-ink px-2 py-0.5 rounded-lg"
+              class="text-sm bg-gray-100 text-ink px-2.5 py-1 rounded-xl font-medium"
               @click="adjustStepTimer(card, 30)"
             >
-              +30秒
+              +30s
             </text>
             <text
-              class="text-xs bg-gray-100 text-ink px-2 py-0.5 rounded-lg"
+              class="text-sm bg-gray-100 text-ink px-2.5 py-1 rounded-xl font-medium"
               @click="adjustStepTimer(card, 60)"
             >
-              +1分
+              +1m
             </text>
             <text
-              class="text-xs bg-gray-100 text-ink px-2 py-0.5 rounded-lg"
+              class="text-sm bg-gray-100 text-ink px-2.5 py-1 rounded-xl font-medium"
               @click="adjustStepTimer(card, 300)"
             >
-              +5分
+              +5m
             </text>
-            <text
+            <view
               v-if="card.timerSeconds"
-              class="text-xs text-muted px-1.5 py-0.5"
+              class="icon-btn icon-btn--sm icon-btn--muted"
               @click="card.timerSeconds = ''"
             >
-              清空
-            </text>
+              <AppIcon name="close" :size="15" color="#7a736e" />
+            </view>
           </view>
         </view>
       </view>
 
       <view
-        class="bg-white border-2 border-dashed border-brand text-brand text-center py-2.5 rounded-xl text-xs font-bold"
+        class="bg-white border-2 border-dashed border-brand rounded-2xl py-3 flex items-center justify-center"
         @click="addStepCard"
       >
-        + 新增一张步骤卡片
+        <AppIcon name="plus" :size="22" color="#e06d3b" :stroke-width="2.4" />
       </view>
     </view>
 
     <!-- 底部悬浮保存栏 -->
-    <view class="fixed bottom-0 left-0 right-0 bg-white px-3 py-2 border-t border-gray-100 z-10">
+    <view class="save-bar fixed bottom-0 left-0 right-0 bg-white px-4 py-3 border-t border-gray-100 z-10">
       <view
-        class="bg-brand text-white text-center py-2.5 rounded-xl font-bold text-sm shadow"
+        class="bg-brand text-white py-3.5 rounded-2xl font-bold text-base shadow flex items-center justify-center gap-2"
         @click="saveRecipeForm"
       >
-        {{ isEditMode ? '保存菜谱修改' : '保存至我的私房菜本' }}
+        <AppIcon name="check" :size="22" color="#ffffff" :stroke-width="2.5" />
+        <text>保存</text>
       </view>
     </view>
   </view>
 </template>
+
+<style scoped>
+.save-bar {
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+</style>

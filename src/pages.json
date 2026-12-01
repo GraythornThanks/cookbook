@@ -9,7 +9,7 @@
     {
       "path": "pages/events/index",
       "style": {
-        "navigationBarTitleText": "点菜与饭局"
+        "navigationBarTitleText": "饭局点菜"
       }
     },
     {
@@ -21,7 +21,7 @@
     {
       "path": "pages/manage/index",
       "style": {
-        "navigationBarTitleText": "厨房管理"
+        "navigationBarTitleText": "厨房设置"
       }
     }
   ],
@@ -38,19 +38,19 @@
         {
           "path": "cook/index",
           "style": {
-            "navigationBarTitleText": "沉浸跟做（屏幕常亮）"
+            "navigationBarTitleText": "跟做模式"
           }
         },
         {
           "path": "edit/index",
           "style": {
-            "navigationBarTitleText": "录入私房菜"
+            "navigationBarTitleText": "编辑食谱"
           }
         },
         {
           "path": "tags/index",
           "style": {
-            "navigationBarTitleText": "分类标签管理"
+            "navigationBarTitleText": "标签管理"
           }
         }
       ]
@@ -61,13 +61,13 @@
         {
           "path": "invite/index",
           "style": {
-            "navigationBarTitleText": "好友受邀点菜"
+            "navigationBarTitleText": "聚餐点菜"
           }
         },
         {
           "path": "match/index",
           "style": {
-            "navigationBarTitleText": "冰箱食材配菜"
+            "navigationBarTitleText": "食材配菜"
           }
         }
       ]
@@ -76,30 +76,41 @@
   "globalStyle": {
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "私房食谱",
-    "navigationBarBackgroundColor": "#FAF8F5",
-    "backgroundColor": "#FAF8F5"
+    "navigationBarBackgroundColor": "#F7F4EF",
+    "backgroundColor": "#F7F4EF"
   },
   "tabBar": {
-    "color": "#7A736E",
+    "color": "#8A827C",
     "selectedColor": "#E06D3B",
     "backgroundColor": "#FFFFFF",
     "borderStyle": "black",
+    "fontSize": "12px",
+    "iconWidth": "24px",
+    "spacing": "4px",
     "list": [
       {
         "pagePath": "pages/recipes/index",
-        "text": "私房菜本"
+        "text": "菜本",
+        "iconPath": "static/tabbar/recipes.png",
+        "selectedIconPath": "static/tabbar/recipes-active.png"
       },
       {
         "pagePath": "pages/events/index",
-        "text": "点菜饭局"
+        "text": "饭局",
+        "iconPath": "static/tabbar/events.png",
+        "selectedIconPath": "static/tabbar/events-active.png"
       },
       {
         "pagePath": "pages/kitchen/index",
-        "text": "清单冰箱"
+        "text": "冰箱",
+        "iconPath": "static/tabbar/kitchen.png",
+        "selectedIconPath": "static/tabbar/kitchen-active.png"
       },
       {
         "pagePath": "pages/manage/index",
-        "text": "厨房管理"
+        "text": "设置",
+        "iconPath": "static/tabbar/manage.png",
+        "selectedIconPath": "static/tabbar/manage-active.png"
       }
     ]
   }

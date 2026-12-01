@@ -11,7 +11,6 @@ onLaunch(async (launchOpts) => {
   const launchToken =
     typeof launchOpts?.query?.token === 'string' ? launchOpts.query.token : undefined
   await authStore.initAuth(launchToken)
-  // 受邀微信群好友仅允许停留在纯粹点菜页；主理人与微信审核员/访客进入完整工具工作台
   if (authStore.enforceFriendOrderingOnly(launchOpts?.path)) {
     return
   }
@@ -24,10 +23,74 @@ onLaunch(async (launchOpts) => {
 
 <style>
 page {
-  background-color: #faf8f5;
+  background-color: #f7f4ef;
   color: #262322;
+  font-size: 16px;
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', sans-serif;
-  line-height: 1.5;
+  line-height: 1.6;
+}
+
+/* 全局通用图标按钮底座：宽敞触控热区、克制圆角、无汉字干扰 */
+.icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+
+.icon-btn:active {
+  opacity: 0.78;
+  transform: scale(0.96);
+}
+
+.icon-btn--sm {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.icon-btn--lg {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+}
+
+.icon-btn--brand {
+  background-color: #e06d3b;
+}
+
+.icon-btn--soft {
+  background-color: #fff3ec;
+  border: 1px solid #f5d5c3;
+}
+
+.icon-btn--muted {
+  background-color: #f2eee9;
+}
+
+.icon-btn--ghost {
+  background-color: #ffffff;
+  border: 1px solid #e7e2da;
+}
+
+.icon-btn--danger {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.icon-btn--success {
+  background-color: #ecfdf5;
+  border: 1px solid #a7f3d0;
+}
+
+.icon-btn--warn {
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
 }
 </style>

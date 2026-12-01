@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
+import AppIcon from '@/components/AppIcon.vue'
 import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useKitchenStore } from '@/stores/kitchen'
@@ -20,13 +21,13 @@ onShow(async () => {
     kitchenStore.ensureInitialized(),
     timerStore.initTimers(),
   ])
-  if (authStore.isOwner) {
+  if (authStore.canUseWorkspace) {
     kitchenStore.syncOrderTabBadge()
   }
 })
 
 const activeFilterLabels = computed(() => [
-  ...(recipeStore.onlySignature ? ['招牌'] : []),
+  ...(recipeStore.onlySignature ? ['★'] : []),
   ...recipeStore.selectedFilterTags,
 ])
 
@@ -58,7 +59,7 @@ async function handleQuickOrder(recipeId: string) {
   const res = await kitchenStore.quickToggleDishForOngoingEvent(recipeId)
   if (res.action === 'locked') {
     uni.showToast({
-      title: `「${res.eventTitle}」已截单，请先去点菜饭局重开`,
+      title: `「${res.eventTitle}」已截单`,
       icon: 'none',
     })
     return
@@ -67,26 +68,29 @@ async function handleQuickOrder(recipeId: string) {
     title:
       res.action === 'added'
         ? `已加入「${res.eventTitle}」`
-        : `已从「${res.eventTitle}」移出`,
+        : `已移出「${res.eventTitle}」`,
     icon: 'none',
   })
 }
 
 function rollRandomToday() {
   const picks = recipeStore.pickRandomCombo()
-  if (picks.length === 0) return
+  if (picks.length === 0) {
+    uni.showToast({ title: '菜本暂无菜谱', icon: 'none' })
+    return
+  }
   const names = picks.map((p, idx) => `${idx + 1}. ${p.title}`).join('\n')
   uni.showModal({
-    title: '今天吃这组怎样？',
+    title: '今日随机灵感',
     content: names,
-    confirmText: '加入点菜',
-    cancelText: '再摇一次',
+    confirmText: '加入菜单',
+    cancelText: '换一组',
     success: async (res) => {
       if (res.confirm) {
         for (const p of picks) {
           await kitchenStore.addDishToEvent(p.id, '灵感抽卡')
         }
-        uni.showToast({ title: '已加入点菜池', icon: 'success' })
+        uni.showToast({ title: '已加入菜单', icon: 'success' })
       } else if (res.cancel) {
         rollRandomToday()
       }
@@ -97,43 +101,57 @@ function rollRandomToday() {
 
 <template>
   <view class="home-layout">
-    <!-- 全局保留的烹饪定时悬浮栏 -->
-    <view v-if="timerStore.hasTimers" class="px-2.5 pt-2 shrink-0">
+    <view v-if="timerStore.hasTimers" class="px-3.5 pt-3 shrink-0">
       <GlobalTimerBar />
     </view>
 
-    <!-- 顶部单行紧凑工具栏 -->
-    <view class="top-toolbar flex items-center gap-1.5 px-2.5 py-1.5 bg-white shrink-0">
-      <input
-        v-model="recipeStore.keyword"
-        class="flex-1 bg-gray-50 rounded-lg px-2.5 py-1 text-xs border border-gray-200 h-7"
-        placeholder="搜菜名 / 食材 / 调料"
-      />
-      <text
-        class="bg-brandLight text-brand px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap"
-        @click="rollRandomToday"
-      >
-        抽菜
-      </text>
-      <text
+    <!-- 顶部宽松图标工具栏：大字搜索框 + 纯图标操作按钮 -->
+    <view class="top-toolbar flex items-center gap-2.5 px-3.5 py-2.5 bg-white shrink-0">
+      <view class="search-box flex-1 flex items-center gap-2 px-3.5 rounded-2xl">
+        <AppIcon name="search" :size="18" color="#8a827c" />
+        <input
+          v-model="recipeStore.keyword"
+          class="flex-1 text-sm text-ink search-input"
+          placeholder="菜名 / 食材 / 调料"
+        />
+        <view
+          v-if="recipeStore.keyword"
+          class="p-1"
+          @click="recipeStore.keyword = ''"
+        >
+          <AppIcon name="close" :size="16" color="#8a827c" />
+        </view>
+      </view>
+
+      <view class="icon-btn icon-btn--soft" @click="rollRandomToday">
+        <AppIcon name="dice" :size="20" color="#e06d3b" />
+      </view>
+
+      <view
         v-if="authStore.canUseWorkspace"
-        class="bg-gray-100 text-ink px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap"
+        class="icon-btn icon-btn--muted relative"
         @click="goFridgeMatch"
       >
-        配菜({{ kitchenStore.fridgeMatches.length }})
-      </text>
-      <text
+        <AppIcon name="fridge" :size="20" color="#262322" />
+        <text
+          v-if="kitchenStore.fridgeMatches.length > 0"
+          class="match-badge"
+        >
+          {{ kitchenStore.fridgeMatches.length }}
+        </text>
+      </view>
+
+      <view
         v-if="authStore.canUseWorkspace"
-        class="bg-brand text-white px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap"
+        class="icon-btn icon-btn--brand shadow-sm"
         @click="goCreate"
       >
-        +录菜
-      </text>
+        <AppIcon name="plus" :size="22" color="#ffffff" :stroke-width="2.4" />
+      </view>
     </view>
 
-    <!-- 主体双栏区：左侧纵向食材标签栏（点标签单选，点勾选框多选） + 右侧菜谱列表 -->
+    <!-- 主体双栏区：加宽左栏（大号触控区） + 宽松大字菜谱卡片 -->
     <view class="flex-1 flex min-h-0 overflow-hidden">
-      <!-- 左栏：独立滚动标签列表 -->
       <view class="sidebar-col shrink-0 flex flex-col">
         <scroll-view scroll-y class="flex-1 min-h-0">
           <view
@@ -159,7 +177,14 @@ function rollRandomToday() {
                 <view v-if="recipeStore.onlySignature" class="tag-checkbox__tick" />
               </view>
             </view>
-            <text class="sidebar-label truncate">招牌</text>
+            <view class="sidebar-label flex items-center gap-1.5 min-w-0">
+              <AppIcon
+                name="star-fill"
+                :size="15"
+                :color="recipeStore.onlySignature ? '#e06d3b' : '#d97706'"
+              />
+              <text class="truncate">招牌</text>
+            </view>
           </view>
 
           <view
@@ -188,84 +213,85 @@ function rollRandomToday() {
 
           <view
             v-if="authStore.canUseWorkspace"
-            class="sidebar-manage"
+            class="sidebar-manage flex items-center justify-center"
             @click="goTagManage"
           >
-            <text>⚙ 标签管理</text>
+            <view class="icon-btn icon-btn--ghost">
+              <AppIcon name="sliders" :size="18" color="#e06d3b" />
+            </view>
           </view>
         </scroll-view>
       </view>
 
-      <!-- 右栏：菜谱列表 -->
+      <!-- 右栏：宽松大字菜谱列表 -->
       <scroll-view scroll-y class="recipe-pane flex-1 min-w-0">
-        <view class="p-2 pb-8">
-          <!-- 多选（>=2项）时展示交集条件条 -->
+        <view class="p-3.5 pb-10">
           <view
             v-if="isMultiFiltered"
-            class="flex items-center justify-between bg-brandLight rounded-lg px-2.5 py-1 mb-2 text-xs"
+            class="flex items-center justify-between bg-brandLight rounded-2xl px-3.5 py-2 mb-3 text-sm"
           >
-            <text class="text-brand font-medium truncate mr-2">
-              交集：{{ activeFilterLabels.join(' + ') }}（{{ recipeStore.visibleRecipes.length }}道）
+            <text class="text-brand font-semibold truncate mr-2">
+              {{ activeFilterLabels.join(' + ') }}（{{ recipeStore.visibleRecipes.length }}）
             </text>
-            <text class="text-muted underline shrink-0" @click="recipeStore.clearFilters()">
-              清空
-            </text>
+            <view class="p-1 shrink-0" @click="recipeStore.clearFilters()">
+              <AppIcon name="close" :size="16" color="#e06d3b" />
+            </view>
           </view>
 
           <!-- 空结果提示 -->
           <view
             v-if="recipeStore.visibleRecipes.length === 0"
-            class="bg-white rounded-xl p-6 text-center text-xs text-muted shadow-sm flex flex-col items-center gap-3"
+            class="bg-white rounded-2xl p-8 text-center text-sm text-muted shadow-sm flex flex-col items-center gap-4"
           >
-            <text>
+            <text class="leading-relaxed">
               {{
                 recipeStore.recipes.length === 0
-                  ? '你的私房菜本目前还是空白的，录入第一道拿手菜吧！'
+                  ? '菜本还是空白的，录入你的第一道拿手菜吧'
                   : isMultiFiltered
-                    ? '没有同时包含所选全部标签的菜谱，点左侧勾选框可取消。'
-                    : '该分类下暂无菜谱。'
+                    ? '没有同时包含所选全部标签的菜谱'
+                    : '该分类下暂无菜谱'
               }}
             </text>
-            <text
+            <view
               v-if="recipeStore.recipes.length === 0 && authStore.canUseWorkspace"
-              class="bg-brand text-white px-4 py-1.5 rounded-full text-xs font-bold"
+              class="icon-btn icon-btn--lg icon-btn--brand shadow"
               @click="goCreate"
             >
-              + 录入第一道私房菜
-            </text>
+              <AppIcon name="plus" :size="24" color="#ffffff" :stroke-width="2.4" />
+            </view>
           </view>
 
-          <!-- 紧凑菜谱列表 -->
-          <view v-else class="flex flex-col gap-1.5">
+          <!-- 宽松大字菜谱卡片列表 -->
+          <view v-else class="flex flex-col gap-3">
             <view
               v-for="item in recipeStore.visibleRecipes"
               :key="item.id"
-              class="bg-white rounded-xl px-2.5 py-2 shadow-sm flex items-center gap-2 border border-gray-100"
+              class="bg-white rounded-2xl px-3.5 py-3.5 shadow-sm flex items-center gap-3 border border-gray-100"
               @click="goDetail(item.id)"
             >
               <image
                 v-if="item.coverImage"
                 :src="item.coverImage"
                 mode="aspectFill"
-                class="w-11 h-11 rounded-lg shrink-0"
+                class="w-14 h-14 rounded-xl shrink-0"
               />
 
               <view class="flex-1 min-w-0">
-                <view class="flex items-center gap-1.5 min-w-0">
-                  <text class="text-sm font-bold text-ink truncate">{{ item.title }}</text>
-                  <text
+                <view class="flex items-center gap-2 min-w-0">
+                  <text class="text-base font-bold text-ink truncate">{{ item.title }}</text>
+                  <AppIcon
                     v-if="item.isSignature"
-                    class="text-xs bg-brandLight text-brand px-1.5 py-0.2 rounded whitespace-nowrap shrink-0"
-                  >
-                    招牌
-                  </text>
+                    name="star-fill"
+                    :size="16"
+                    color="#e06d3b"
+                  />
                 </view>
 
-                <view v-if="item.tags.length > 0" class="flex flex-wrap gap-1 mt-1.5">
+                <view v-if="item.tags.length > 0" class="flex flex-wrap gap-1.5 mt-2">
                   <text
                     v-for="t in item.tags"
                     :key="t"
-                    class="text-xs px-1.5 py-0.2 rounded"
+                    class="text-sm px-2.5 py-0.5 rounded-lg"
                     :class="
                       recipeStore.selectedFilterTags.includes(t)
                         ? 'bg-brandLight text-brand font-semibold'
@@ -277,7 +303,7 @@ function rollRandomToday() {
                 </view>
               </view>
 
-              <!-- 右侧快捷加号：主理人与离线菜本可用（群友统一在独立邀约页点菜） -->
+              <!-- 右侧宽敞加菜圆钮 -->
               <view
                 v-if="authStore.canUseWorkspace"
                 class="quick-add-zone"
@@ -287,15 +313,23 @@ function rollRandomToday() {
                   class="quick-add-btn"
                   :class="{ 'is-ordered': kitchenStore.orderingDishIds.has(item.id) }"
                 >
-                  <text class="quick-add-icon">
-                    {{
-                      getOrderedPortions(item.id) > 1
-                        ? `×${getOrderedPortions(item.id)}`
-                        : kitchenStore.orderingDishIds.has(item.id)
-                          ? '✓'
-                          : '+'
-                    }}
+                  <text v-if="getOrderedPortions(item.id) > 1" class="quick-add-count">
+                    ×{{ getOrderedPortions(item.id) }}
                   </text>
+                  <AppIcon
+                    v-else-if="kitchenStore.orderingDishIds.has(item.id)"
+                    name="check"
+                    :size="18"
+                    color="#ffffff"
+                    :stroke-width="2.5"
+                  />
+                  <AppIcon
+                    v-else
+                    name="plus"
+                    :size="18"
+                    color="#e06d3b"
+                    :stroke-width="2.4"
+                  />
                 </view>
               </view>
             </view>
@@ -312,24 +346,51 @@ function rollRandomToday() {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background-color: #faf8f5;
+  background-color: #f7f4ef;
 }
 
 .top-toolbar {
-  border-bottom: 1px solid #ede9e4;
+  border-bottom: 1px solid #ece7df;
+}
+
+.search-box {
+  height: 40px;
+  background-color: #f4f1ec;
+  border: 1px solid #e6e0d8;
+}
+
+.search-input {
+  height: 40px;
+}
+
+.match-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background-color: #e06d3b;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-sizing: border-box;
 }
 
 .sidebar-col {
-  width: 96px;
+  width: 114px;
   height: 100%;
-  background-color: #f3efe9;
-  border-right: 1px solid #e9e4dc;
+  background-color: #f1ede6;
+  border-right: 1px solid #e6e0d6;
 }
 
 .sidebar-item {
-  font-size: 12px;
-  color: #59534e;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.03);
+  font-size: 14px;
+  color: #57514c;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.04);
   display: flex;
   align-items: center;
 }
@@ -341,7 +402,7 @@ function rollRandomToday() {
 }
 
 .tag-checkbox-zone {
-  padding: 9px 5px 9px 8px;
+  padding: 13px 6px 13px 10px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -351,14 +412,14 @@ function rollRandomToday() {
 .sidebar-label {
   flex: 1;
   min-width: 0;
-  padding: 9px 6px 9px 1px;
+  padding: 13px 8px 13px 2px;
 }
 
 .tag-checkbox {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-  border: 1.5px solid #c7bfb6;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  border: 1.6px solid #bfb6ac;
   background-color: #ffffff;
   display: flex;
   align-items: center;
@@ -374,20 +435,16 @@ function rollRandomToday() {
 }
 
 .tag-checkbox__tick {
-  width: 4px;
-  height: 7px;
-  border-right: 1.8px solid #ffffff;
-  border-bottom: 1.8px solid #ffffff;
+  width: 4.5px;
+  height: 8px;
+  border-right: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
   transform: rotate(45deg);
   margin-bottom: 1.5px;
 }
 
 .sidebar-manage {
-  padding: 12px 8px 20px 8px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #e06d3b;
-  text-align: center;
+  padding: 16px 10px 28px 10px;
 }
 
 .recipe-pane {
@@ -395,7 +452,7 @@ function rollRandomToday() {
 }
 
 .quick-add-zone {
-  padding: 4px 0 4px 4px;
+  padding: 4px 0 4px 6px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -403,10 +460,10 @@ function rollRandomToday() {
 }
 
 .quick-add-btn {
-  width: 24px;
-  height: 24px;
+  width: 34px;
+  height: 34px;
   border-radius: 9999px;
-  border: 1.5px solid #e06d3b;
+  border: 1.6px solid #e06d3b;
   background-color: #fff3ec;
   color: #e06d3b;
   display: flex;
@@ -422,8 +479,8 @@ function rollRandomToday() {
   color: #ffffff;
 }
 
-.quick-add-icon {
-  font-size: 14px;
+.quick-add-count {
+  font-size: 13px;
   line-height: 1;
   font-weight: 700;
 }

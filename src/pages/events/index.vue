@@ -2,12 +2,13 @@
 import { computed, reactive, ref } from 'vue'
 import { onLoad, onShareAppMessage, onShow } from '@dcloudio/uni-app'
 import { deviceAdapter } from '@/adapters/device'
+import AppIcon from '@/components/AppIcon.vue'
 import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
 import { normalizeIngredient } from '@/core/dict/ingredients'
 import { detectRecipeTabooConflicts, parseTabooRule } from '@/core/taboo'
 import { useAuthStore } from '@/stores/auth'
-import { matchesSelectedTags, useRecipeStore } from '@/stores/recipe'
 import { useKitchenStore } from '@/stores/kitchen'
+import { matchesSelectedTags, useRecipeStore } from '@/stores/recipe'
 import { useTimerStore } from '@/stores/timer'
 import type { MealSlot, OrderedDish } from '@/types/domain'
 
@@ -28,7 +29,6 @@ const showShareModal = ref(false)
 
 const newTabooInput = ref('')
 
-// 新建饭局表单
 const createDraft = reactive({
   eventType: 'gathering' as 'gathering' | 'daily',
   title: '',
@@ -37,7 +37,6 @@ const createDraft = reactive({
   headcount: '' as number | '',
 })
 
-// 编辑当前饭局信息表单
 const editMetaDraft = reactive({
   eventType: 'gathering' as 'gathering' | 'daily',
   title: '',
@@ -46,14 +45,12 @@ const editMetaDraft = reactive({
   headcount: '' as number | '',
 })
 
-// 单菜点单人与备注内联编辑
 const editingDishId = ref('')
 const dishEditDraft = reactive({
   orderedBy: '',
   note: '',
 })
 
-// 页内快捷点菜墙筛选状态
 const drawerKeyword = ref('')
 const drawerTag = ref('全部')
 const drawerOrderer = ref('')
@@ -65,7 +62,6 @@ onLoad(async (query) => {
     timerStore.initTimers(),
   ])
 
-  // 若通过好友分享卡片进入（?eventId=xxx&invite=1），自动定位饭局并在访客态下切换为好友点菜视角
   if (query?.invite === '1' && authStore.role === 'guest') {
     await authStore.switchRole('friend')
   }
@@ -75,7 +71,7 @@ onLoad(async (query) => {
       eventFilterTab.value = 'archived'
     }
   }
-  drawerOrderer.value = kitchenStore.dinerNickname || (authStore.isOwner ? '主理人' : '好友')
+  drawerOrderer.value = kitchenStore.dinerNickname || (authStore.isOwner ? '主理人' : '我')
 })
 
 onShow(async () => {
@@ -116,7 +112,7 @@ const canEditDishes = computed(
 )
 
 const quickOrdererNames = computed(() => {
-  const names = new Set<string>(['主理人'])
+  const names = new Set<string>([authStore.isOwner ? '主理人' : '我'])
   for (const raw of authStore.friendTaboos) {
     const parsed = parseTabooRule(raw)
     if (parsed && parsed.person !== '好友') names.add(parsed.person)
@@ -248,7 +244,7 @@ async function saveEventMeta() {
       Number(editMetaDraft.headcount) > 0 ? Number(editMetaDraft.headcount) : undefined,
   })
   showEditMetaPanel.value = false
-  uni.showToast({ title: '饭局信息已更新', icon: 'success' })
+  uni.showToast({ title: '已更新', icon: 'success' })
 }
 
 async function toggleLockStatus() {
@@ -257,7 +253,7 @@ async function toggleLockStatus() {
   await kitchenStore.setEventStatus(evt.value.id, next)
   editingDishId.value = ''
   uni.showToast({
-    title: next === 'locked' ? '已截单锁定菜单' : '已重新开放点菜',
+    title: next === 'locked' ? '已截单锁定' : '已重新开放',
     icon: 'none',
   })
 }
@@ -272,14 +268,14 @@ async function archiveCurrentEvent() {
   } else {
     eventFilterTab.value = 'archived'
   }
-  uni.showToast({ title: '已归档至历史饭局', icon: 'success' })
+  uni.showToast({ title: '已归档', icon: 'success' })
 }
 
 async function reopenArchivedEvent() {
   if (!evt.value) return
   await kitchenStore.setEventStatus(evt.value.id, 'open')
   eventFilterTab.value = 'ongoing'
-  uni.showToast({ title: '已恢复至进行中', icon: 'none' })
+  uni.showToast({ title: '已恢复', icon: 'none' })
 }
 
 async function cloneCurrentEvent() {
@@ -287,7 +283,7 @@ async function cloneCurrentEvent() {
   const cloned = await kitchenStore.cloneEventAsNew(evt.value.id)
   if (cloned) {
     eventFilterTab.value = 'ongoing'
-    uni.showToast({ title: '已复刻为新饭局', icon: 'success' })
+    uni.showToast({ title: '已复刻新局', icon: 'success' })
   }
 }
 
@@ -316,7 +312,7 @@ async function handleAddTaboo() {
   if (ok) {
     newTabooInput.value = ''
   } else if (newTabooInput.value.trim()) {
-    uni.showToast({ title: '该条忌口已存在', icon: 'none' })
+    uni.showToast({ title: '该忌口已存在', icon: 'none' })
   }
 }
 
@@ -357,15 +353,15 @@ async function saveDishInlineEdit(recipeId: string) {
 function openMenuDrawer() {
   if (!evt.value) return
   if (evt.value.status !== 'open') {
-    uni.showToast({ title: '请先点「重开」解锁菜单后再加菜', icon: 'none' })
+    uni.showToast({ title: '请先解锁菜单', icon: 'none' })
     return
   }
-  drawerOrderer.value = kitchenStore.dinerNickname || (authStore.isOwner ? '主理人' : '好友')
+  drawerOrderer.value = kitchenStore.dinerNickname || (authStore.isOwner ? '主理人' : '我')
   showMenuDrawer.value = true
 }
 
 async function toggleDishFromDrawer(recipeId: string) {
-  const cleanOrderer = drawerOrderer.value.trim() || (authStore.isOwner ? '主理人' : '好友')
+  const cleanOrderer = drawerOrderer.value.trim() || (authStore.isOwner ? '主理人' : '我')
   kitchenStore.dinerNickname = cleanOrderer
   await kitchenStore.toggleDishInActiveEvent(recipeId, cleanOrderer)
 }
@@ -375,7 +371,7 @@ async function copyShareMenu() {
   if (!text) return
   const ok = await deviceAdapter.copyText(text)
   if (ok) {
-    uni.showToast({ title: '菜单文案已复制，可粘贴至微信群', icon: 'success' })
+    uni.showToast({ title: '已复制菜单', icon: 'success' })
   }
 }
 
@@ -391,13 +387,13 @@ async function copyInviteMessage() {
     `🍽️ 邀你点菜：【${evt.value.title}】`,
     `📅 ${evt.value.mealDate} · ${evt.value.mealSlot}${headPart}`,
     existingNames ? `目前已点：${existingNames}` : '私房菜单已备好，等你翻牌！',
-    `👇 点击下方链接直接进入点菜与登记忌口：`,
+    `👇 点击链接进入点菜与登记忌口：`,
     inviteUrl,
   ].join('\n')
   const ok = await deviceAdapter.copyText(msg)
   if (ok) {
     showShareModal.value = false
-    uni.showToast({ title: '邀约文案与点菜链接已复制，快发群里吧', icon: 'success' })
+    uni.showToast({ title: '已复制邀约链接', icon: 'success' })
   }
 }
 
@@ -409,18 +405,18 @@ function previewFriendInvitePage() {
 
 async function handleRefreshOrders() {
   await kitchenStore.refreshEventsAndTaboos()
-  uni.showToast({ title: '已同步最新点单动态', icon: 'none' })
+  uni.showToast({ title: '已同步最新点单', icon: 'none' })
 }
 
 async function handleResetToken() {
   await authStore.rotateInviteToken()
-  uni.showToast({ title: '已重置邀约口令，旧分享链接自动作废', icon: 'none' })
+  uni.showToast({ title: '已重置邀约口令', icon: 'none' })
 }
 
 async function generateShopping() {
   if (!evt.value || orderedCards.value.length === 0) return
   await kitchenStore.rebuildShoppingFromEvent(evt.value.id)
-  uni.showToast({ title: '已汇总至买菜清单', icon: 'success' })
+  uni.showToast({ title: '已汇总至清单', icon: 'success' })
   setTimeout(() => {
     uni.switchTab({ url: '/pages/kitchen/index' })
   }, 350)
@@ -433,44 +429,27 @@ function goBrowseToOrder() {
 function goRecipeDetail(recipeId: string) {
   uni.navigateTo({ url: `/pages-recipe/detail/index?id=${recipeId}` })
 }
-function goManageLogin() {
-  uni.switchTab({ url: '/pages/manage/index' })
-}
 </script>
 
 <template>
-  <!-- 受邀好友固定在独立点菜页，不展示此工作台 -->
-  <view v-if="!authStore.canUseWorkspace" class="p-5">
-    <view class="bg-white rounded-2xl p-6 text-center shadow-sm border border-gray-100">
-      <view class="text-base font-bold text-ink mb-2">聚餐发起与饭局管理</view>
-      <view class="text-xs text-muted mb-4 leading-relaxed">
-        本模块仅供厨房主理人发起聚餐与分享群邀约使用；若你是受邀好友，请直接点击微信群内的聚餐点菜卡片进入。
-      </view>
-      <view
-        class="bg-brand text-white text-center py-2.5 rounded-xl text-xs font-bold"
-        @click="goManageLogin"
-      >
-        前往主理人登录
-      </view>
-    </view>
-  </view>
+  <view v-if="!authStore.canUseWorkspace" class="p-6" />
 
-  <view v-else class="page-wrap px-3 py-2.5 flex flex-col gap-2.5">
+  <view v-else class="page-wrap px-4 py-4 flex flex-col gap-3.5">
     <GlobalTimerBar />
 
-    <!-- 顶部紧凑多饭局切换栏：进行中 / 历史归档 + 新建饭局 -->
-    <view class="bg-white rounded-xl p-2 shadow-sm border border-gray-100 flex flex-col gap-2">
-      <view class="flex items-center justify-between gap-1.5">
-        <view class="flex items-center gap-1 bg-gray-100 rounded-lg p-0.5 shrink-0">
+    <!-- 顶部多饭局切换栏：进行中 / 历史 + 纯图标新建 -->
+    <view class="bg-white rounded-2xl p-3.5 shadow-sm border border-gray-100 flex flex-col gap-3">
+      <view class="flex items-center justify-between gap-2">
+        <view class="flex items-center gap-1 bg-gray-100 rounded-xl p-1 shrink-0">
           <text
-            class="px-2 py-0.5 rounded-md text-xs font-semibold"
+            class="px-3.5 py-1 rounded-lg text-sm font-semibold"
             :class="eventFilterTab === 'ongoing' ? 'bg-white text-brand shadow-sm' : 'text-muted'"
             @click="switchFilterTab('ongoing')"
           >
             进行中({{ kitchenStore.ongoingEvents.length }})
           </text>
           <text
-            class="px-2 py-0.5 rounded-md text-xs font-semibold"
+            class="px-3.5 py-1 rounded-lg text-sm font-semibold"
             :class="eventFilterTab === 'archived' ? 'bg-white text-brand shadow-sm' : 'text-muted'"
             @click="switchFilterTab('archived')"
           >
@@ -478,22 +457,28 @@ function goManageLogin() {
           </text>
         </view>
 
-        <text
+        <view
           v-if="authStore.canOrder"
-          class="bg-brand text-white px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0"
+          class="icon-btn"
+          :class="showCreatePanel ? 'icon-btn--muted' : 'icon-btn--brand shadow-sm'"
           @click="openCreatePanel"
         >
-          {{ showCreatePanel ? '收起 ▲' : '+ 新建饭局' }}
-        </text>
+          <AppIcon
+            :name="showCreatePanel ? 'close' : 'plus'"
+            :size="22"
+            :color="showCreatePanel ? '#262322' : '#ffffff'"
+            :stroke-width="2.4"
+          />
+        </view>
       </view>
 
       <!-- 横向饭局切换胶囊 -->
       <scroll-view v-if="displayedEvents.length > 0" scroll-x class="whitespace-nowrap">
-        <view class="inline-flex items-center gap-1.5 py-0.5">
+        <view class="inline-flex items-center gap-2 py-0.5">
           <view
             v-for="item in displayedEvents"
             :key="item.id"
-            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border"
+            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-sm font-medium border"
             :class="
               evt?.id === item.id
                 ? 'bg-brandLight text-brand border-brand font-bold'
@@ -501,20 +486,22 @@ function goManageLogin() {
             "
             @click="kitchenStore.selectEvent(item.id)"
           >
-            <text class="opacity-80">{{ item.eventType === 'gathering' ? '聚餐' : item.mealSlot }}</text>
-            <text>· {{ item.title }} ({{ item.orderedDishes.length }})</text>
+            <text>{{ item.title }} ({{ item.orderedDishes.length }})</text>
           </view>
         </view>
       </scroll-view>
-      <view v-else class="text-xs text-muted text-center py-1">
-        {{ eventFilterTab === 'archived' ? '暂无已归档的历史饭局' : '暂无进行中的饭局，点右上角新建一场吧' }}
+      <view
+        v-else-if="!showCreatePanel"
+        class="text-sm text-muted text-center py-4 flex flex-col items-center gap-3"
+      >
+        <text>{{ eventFilterTab === 'archived' ? '暂无已归档饭局' : '暂无进行中的饭局，点右上角 + 创建一场吧' }}</text>
       </view>
 
       <!-- 内联新建饭局面板 -->
-      <view v-if="showCreatePanel" class="pt-2 border-t border-gray-100 flex flex-col gap-2">
-        <view class="flex items-center gap-1.5">
+      <view v-if="showCreatePanel" class="pt-3 border-t border-gray-100 flex flex-col gap-3">
+        <view class="flex items-center gap-2">
           <text
-            class="flex-1 text-center py-1 rounded-lg text-xs font-semibold border"
+            class="flex-1 text-center py-2 rounded-xl text-sm font-semibold border"
             :class="
               createDraft.eventType === 'gathering'
                 ? 'bg-brandLight text-brand border-brand'
@@ -522,10 +509,10 @@ function goManageLogin() {
             "
             @click="selectCreateType('gathering')"
           >
-            好友聚餐点菜局
+            好友聚餐
           </text>
           <text
-            class="flex-1 text-center py-1 rounded-lg text-xs font-semibold border"
+            class="flex-1 text-center py-2 rounded-xl text-sm font-semibold border"
             :class="
               createDraft.eventType === 'daily'
                 ? 'bg-brandLight text-brand border-brand'
@@ -533,40 +520,37 @@ function goManageLogin() {
             "
             @click="selectCreateType('daily')"
           >
-            日常备餐计划
+            日常备餐
           </text>
         </view>
 
-        <view class="flex items-center gap-1.5">
+        <view class="flex items-center gap-2">
           <input
             v-model="createDraft.title"
-            :placeholder="
-              createDraft.eventType === 'gathering'
-                ? '饭局标题（如：周六晚小聚）'
-                : '备餐标题（如：周三快手晚餐）'
-            "
-            class="flex-1 min-w-0 bg-gray-50 rounded-lg px-2.5 py-1.5 text-xs border border-gray-200"
+            :placeholder="createDraft.eventType === 'gathering' ? '标题（如：周六晚小聚）' : '标题（如：快手晚餐）'"
+            class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3.5 text-base border border-gray-200 h-11"
           />
           <input
             v-model.number="createDraft.headcount"
             type="number"
-            placeholder="人数(选填)"
-            class="w-20 bg-gray-50 rounded-lg px-2 py-1.5 text-xs text-center border border-gray-200 shrink-0"
+            placeholder="人数"
+            class="w-20 bg-gray-50 rounded-xl px-2 text-base text-center border border-gray-200 shrink-0 h-11"
           />
         </view>
 
-        <view class="flex items-center justify-between gap-1.5 flex-wrap">
+        <view class="flex items-center justify-between gap-2 flex-wrap">
           <picker mode="date" :value="createDraft.mealDate" @change="onCreateDateChange">
-            <view class="bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 text-xs text-ink font-medium">
-              📅 {{ createDraft.mealDate }} ▾
+            <view class="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-sm text-ink font-medium flex items-center gap-1.5">
+              <AppIcon name="calendar" :size="16" color="#e06d3b" />
+              <text>{{ createDraft.mealDate }}</text>
             </view>
           </picker>
 
-          <view class="flex items-center gap-1">
+          <view class="flex items-center gap-1.5">
             <text
               v-for="slot in MEAL_SLOTS"
               :key="slot"
-              class="px-2 py-0.5 rounded-full text-xs font-medium"
+              class="px-2.5 py-1 rounded-full text-sm font-medium"
               :class="
                 createDraft.mealSlot === slot
                   ? 'bg-brand text-white'
@@ -579,41 +563,23 @@ function goManageLogin() {
           </view>
         </view>
 
-        <view class="flex gap-2">
-          <text
-            class="flex-1 bg-gray-100 text-muted text-center py-1.5 rounded-lg text-xs font-medium"
-            @click="showCreatePanel = false"
-          >
-            取消
-          </text>
-          <text
-            class="flex-2 bg-brand text-white text-center py-1.5 rounded-lg text-xs font-bold px-4"
-            @click="submitCreateEvent"
-          >
-            创建并开始点菜
-          </text>
+        <view
+          class="bg-brand text-white py-3 rounded-2xl text-base font-bold flex items-center justify-center gap-2"
+          @click="submitCreateEvent"
+        >
+          <AppIcon name="check" :size="20" color="#ffffff" :stroke-width="2.4" />
+          <text>创建饭局</text>
         </view>
       </view>
     </view>
 
-    <!-- 当前饭局主信息与操作卡 -->
-    <view v-if="evt" class="bg-white rounded-xl p-3 shadow-sm border border-gray-100 flex flex-col gap-2">
-      <!-- 第 1 行：类型 + 标题 + 状态胶囊 + 管理按钮 -->
+    <!-- 当前饭局主信息与纯图标操作卡 -->
+    <view v-if="evt" class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 flex flex-col gap-3">
       <view class="flex items-start justify-between gap-2">
-        <view class="flex items-center flex-wrap gap-1.5 min-w-0">
+        <view class="flex items-center flex-wrap gap-2 min-w-0">
+          <text class="text-lg font-bold text-ink">{{ evt.title }}</text>
           <text
-            class="text-xs px-1.5 py-0.2 rounded font-semibold shrink-0"
-            :class="
-              evt.eventType === 'gathering'
-                ? 'bg-brandLight text-brand'
-                : 'bg-gray-100 text-ink'
-            "
-          >
-            {{ evt.eventType === 'gathering' ? '聚餐' : '日常' }}
-          </text>
-          <text class="text-base font-bold text-ink">{{ evt.title }}</text>
-          <text
-            class="text-xs px-2 py-0.2 rounded-full font-semibold shrink-0"
+            class="text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0"
             :class="
               evt.status === 'open'
                 ? 'bg-emerald-100 text-emerald-700'
@@ -622,80 +588,83 @@ function goManageLogin() {
                   : 'bg-gray-200 text-muted'
             "
           >
-            {{ evt.status === 'open' ? '点菜中' : evt.status === 'locked' ? '已截单' : '已归档' }}
+            {{ evt.status === 'open' ? '开放' : evt.status === 'locked' ? '截单' : '归档' }}
           </text>
         </view>
 
-        <view v-if="authStore.canOrder" class="flex items-center gap-1 shrink-0">
-          <text
-            v-if="evt.status !== 'done'"
-            class="text-xs bg-gray-100 text-ink px-2 py-0.5 rounded-lg font-medium"
-            @click="toggleEditMeta"
-          >
-            {{ showEditMetaPanel ? '收起' : '编辑' }}
-          </text>
-          <text
-            v-if="evt.status !== 'done' && authStore.canUseWorkspace"
-            class="text-xs px-2 py-0.5 rounded-lg font-medium"
-            :class="
-              evt.status === 'locked'
-                ? 'bg-emerald-50 text-emerald-700'
-                : 'bg-amber-50 text-amber-700'
-            "
-            @click="toggleLockStatus"
-          >
-            {{ evt.status === 'locked' ? '重开' : '截单' }}
-          </text>
-          <text
-            v-if="evt.status !== 'done' && authStore.canUseWorkspace"
-            class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-lg"
-            @click="archiveCurrentEvent"
-          >
-            归档
-          </text>
-          <template v-if="evt.status === 'done' && authStore.canUseWorkspace">
-            <text
-              class="text-xs bg-brandLight text-brand px-2 py-0.5 rounded-lg font-semibold"
+        <!-- 纯图标状态与编辑工具组 -->
+        <view v-if="authStore.canOrder" class="flex items-center gap-1.5 shrink-0">
+          <template v-if="evt.status !== 'done'">
+            <view
+              class="icon-btn icon-btn--sm icon-btn--muted"
+              @click="toggleEditMeta"
+            >
+              <AppIcon :name="showEditMetaPanel ? 'close' : 'edit'" :size="17" color="#262322" />
+            </view>
+            <view
+              v-if="authStore.canUseWorkspace"
+              class="icon-btn icon-btn--sm"
+              :class="evt.status === 'locked' ? 'icon-btn--success' : 'icon-btn--warn'"
+              @click="toggleLockStatus"
+            >
+              <AppIcon
+                :name="evt.status === 'locked' ? 'unlock' : 'lock'"
+                :size="17"
+                :color="evt.status === 'locked' ? '#047857' : '#b45309'"
+              />
+            </view>
+            <view
+              v-if="authStore.canUseWorkspace"
+              class="icon-btn icon-btn--sm icon-btn--muted"
+              @click="archiveCurrentEvent"
+            >
+              <AppIcon name="archive" :size="17" color="#7a736e" />
+            </view>
+          </template>
+          <template v-else-if="authStore.canUseWorkspace">
+            <view
+              class="icon-btn icon-btn--sm icon-btn--soft"
               @click="cloneCurrentEvent"
             >
-              复刻新局
-            </text>
-            <text
-              class="text-xs bg-gray-100 text-ink px-2 py-0.5 rounded-lg"
+              <AppIcon name="duplicate" :size="17" color="#e06d3b" />
+            </view>
+            <view
+              class="icon-btn icon-btn--sm icon-btn--muted"
               @click="reopenArchivedEvent"
             >
-              恢复
-            </text>
+              <AppIcon name="restore" :size="17" color="#262322" />
+            </view>
           </template>
         </view>
       </view>
 
       <!-- 内联编辑当前饭局面板 -->
-      <view v-if="showEditMetaPanel" class="p-2.5 bg-gray-50 rounded-xl border border-gray-200 flex flex-col gap-2">
-        <view class="flex items-center gap-1.5">
+      <view v-if="showEditMetaPanel" class="p-3.5 bg-gray-50 rounded-2xl border border-gray-200 flex flex-col gap-2.5">
+        <view class="flex items-center gap-2">
           <input
             v-model="editMetaDraft.title"
             placeholder="饭局名称"
-            class="flex-1 min-w-0 bg-white rounded-lg px-2.5 py-1 text-xs border border-gray-200"
+            class="flex-1 min-w-0 bg-white rounded-xl px-3 text-base border border-gray-200 h-10"
           />
           <input
             v-model.number="editMetaDraft.headcount"
             type="number"
-            placeholder="人数备忘"
-            class="w-20 bg-white rounded-lg px-2 py-1 text-xs text-center border border-gray-200 shrink-0"
+            placeholder="人数"
+            class="w-20 bg-white rounded-xl px-2 text-base text-center border border-gray-200 shrink-0 h-10"
           />
         </view>
-        <view class="flex items-center justify-between gap-1.5 flex-wrap">
+        <view class="flex items-center justify-between gap-2 flex-wrap">
           <picker mode="date" :value="editMetaDraft.mealDate" @change="onEditDateChange">
-            <view class="bg-white border border-gray-200 rounded-lg px-2 py-0.5 text-xs text-ink">
-              📅 {{ editMetaDraft.mealDate }} ▾
+            <view class="bg-white border border-gray-200 rounded-xl px-3 py-1 text-sm text-ink flex items-center gap-1.5">
+              <AppIcon name="calendar" :size="15" color="#e06d3b" />
+              <text>{{ editMetaDraft.mealDate }}</text>
             </view>
           </picker>
-          <view class="flex items-center gap-1">
+          <view class="flex items-center gap-1.5">
             <text
               v-for="slot in MEAL_SLOTS"
               :key="slot"
-              class="px-2 py-0.5 rounded-full text-xs"
+              class="px-2.5 py-1 rounded-full text-sm"
               :class="
                 editMetaDraft.mealSlot === slot
                   ? 'bg-brand text-white font-semibold'
@@ -708,73 +677,71 @@ function goManageLogin() {
           </view>
         </view>
         <view class="flex items-center justify-between pt-1">
-          <text
+          <view
             v-if="authStore.canUseWorkspace"
-            class="text-xs text-red-500 px-2 py-1 rounded bg-red-50"
+            class="icon-btn icon-btn--sm icon-btn--danger"
             @click="confirmDeleteCurrentEvent"
           >
-            删除本场饭局
-          </text>
-          <view class="flex items-center gap-1.5 ml-auto">
-            <text
-              class="text-xs bg-white text-muted px-2.5 py-1 rounded-lg border border-gray-200"
+            <AppIcon name="trash" :size="17" color="#ef4444" />
+          </view>
+          <view class="flex items-center gap-2 ml-auto">
+            <view
+              class="icon-btn icon-btn--sm icon-btn--ghost"
               @click="showEditMetaPanel = false"
             >
-              取消
-            </text>
-            <text
-              class="text-xs bg-brand text-white px-3 py-1 rounded-lg font-semibold"
+              <AppIcon name="close" :size="17" color="#7a736e" />
+            </view>
+            <view
+              class="icon-btn icon-btn--sm icon-btn--brand"
               @click="saveEventMeta"
             >
-              保存修改
-            </text>
+              <AppIcon name="check" :size="18" color="#ffffff" :stroke-width="2.4" />
+            </view>
           </view>
         </view>
       </view>
 
-      <!-- 第 2 行：日期餐次人数备忘 + 复制菜单 / 微信转发邀请 -->
-      <view class="flex items-center justify-between gap-2 text-xs">
-        <text class="text-muted">
-          {{ evt.mealDate }} · {{ evt.mealSlot }}{{ evt.headcount ? ` · ${evt.headcount}人备忘` : '' }}
-        </text>
-
-        <view class="flex items-center gap-1.5 shrink-0">
-          <text
-            class="bg-gray-100 text-ink px-2 py-0.5 rounded-lg font-medium"
-            @click="copyShareMenu"
-          >
-            📋 复制菜单
+      <!-- 第 2 行：日期餐次 + 复制/微信分享图标 -->
+      <view class="flex items-center justify-between gap-2 text-sm">
+        <view class="flex items-center gap-1.5 text-muted">
+          <AppIcon name="calendar" :size="16" color="#7a736e" />
+          <text>
+            {{ evt.mealDate }} · {{ evt.mealSlot }}{{ evt.headcount ? ` · ${evt.headcount}人` : '' }}
           </text>
-          <text
+        </view>
+
+        <view class="flex items-center gap-2 shrink-0">
+          <view class="icon-btn icon-btn--sm icon-btn--muted" @click="copyShareMenu">
+            <AppIcon name="copy" :size="17" color="#262322" />
+          </view>
+          <view
             v-if="authStore.isOwner"
-            class="bg-brand text-white px-2.5 py-0.5 rounded-lg font-semibold"
+            class="icon-btn icon-btn--sm icon-btn--brand shadow-sm"
             @click="showShareModal = true"
           >
-            📤 分享群点菜
-          </text>
+            <AppIcon name="share" :size="17" color="#ffffff" />
+          </view>
         </view>
       </view>
 
-      <!-- 第 3 行：好友忌口自动碰撞预警 / 忌口档案管理条 -->
+      <!-- 第 3 行：忌口碰撞预警 / 忌口档案条 -->
       <view
         v-if="kitchenStore.activeEventTabooSummary.length > 0"
-        class="bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-2 text-xs text-amber-800"
+        class="bg-amber-50 border border-amber-200 rounded-2xl px-3.5 py-2.5 text-sm text-amber-800"
       >
         <view class="flex items-center justify-between gap-2 mb-1">
-          <text class="font-bold">
-            ⚠️ 命中 {{ kitchenStore.activeEventTabooSummary.length }} 道菜忌口提醒
-          </text>
-          <text
-            class="text-brand font-semibold shrink-0"
-            @click="showTabooPanel = !showTabooPanel"
-          >
-            {{ showTabooPanel ? '收起忌口' : '忌口设置' }}
-          </text>
+          <view class="flex items-center gap-1.5 font-bold">
+            <AppIcon name="alert" :size="17" color="#b45309" />
+            <text>{{ kitchenStore.activeEventTabooSummary.length }} 道菜命中忌口</text>
+          </view>
+          <view class="p-1 shrink-0" @click="showTabooPanel = !showTabooPanel">
+            <AppIcon name="sliders" :size="16" color="#b45309" />
+          </view>
         </view>
         <view
           v-for="row in kitchenStore.activeEventTabooSummary"
           :key="row.recipeId"
-          class="leading-snug mt-0.5"
+          class="leading-relaxed mt-1"
         >
           • <text class="font-semibold">{{ row.recipeTitle }}</text>：{{
             row.conflicts
@@ -785,165 +752,166 @@ function goManageLogin() {
       </view>
       <view
         v-else
-        class="bg-gray-50 rounded-lg px-2.5 py-1.5 text-xs flex items-center justify-between gap-2"
+        class="bg-gray-50 rounded-xl px-3 py-2 text-sm flex items-center justify-between gap-2"
+        @click="showTabooPanel = !showTabooPanel"
       >
-        <text class="text-muted truncate">
-          忌口备忘：{{
-            authStore.friendTaboos.length > 0
-              ? authStore.friendTaboos.join('；')
-              : '暂未设置好友忌口'
-          }}
-        </text>
-        <text
+        <view class="flex items-center gap-2 min-w-0 text-muted truncate">
+          <AppIcon name="alert" :size="16" color="#7a736e" />
+          <text class="truncate">
+            {{
+              authStore.friendTaboos.length > 0
+                ? authStore.friendTaboos.join('；')
+                : '暂无忌口记录'
+            }}
+          </text>
+        </view>
+        <AppIcon
           v-if="authStore.canOrder"
-          class="text-brand font-semibold shrink-0"
-          @click="showTabooPanel = !showTabooPanel"
-        >
-          {{ showTabooPanel ? '收起' : '管理' }}
-        </text>
+          :name="showTabooPanel ? 'chevron-up' : 'chevron-down'"
+          :size="17"
+          color="#e06d3b"
+        />
       </view>
 
-      <!-- 展开式好友忌口快编区 -->
+      <!-- 展开式忌口快编区 -->
       <view
         v-if="showTabooPanel"
-        class="p-2.5 bg-gray-50 rounded-xl border border-gray-200 flex flex-col gap-2"
+        class="p-3 bg-gray-50 rounded-2xl border border-gray-200 flex flex-col gap-2.5"
       >
-        <view class="flex flex-wrap gap-1.5">
+        <view v-if="authStore.friendTaboos.length > 0" class="flex flex-wrap gap-2">
           <view
             v-for="rule in authStore.friendTaboos"
             :key="rule"
-            class="inline-flex items-center gap-1 bg-white border border-gray-200 rounded-full px-2.5 py-0.5 text-xs text-ink"
+            class="inline-flex items-center gap-1.5 bg-white border border-gray-200 rounded-full px-3 py-1 text-sm text-ink"
+            @click="authStore.canOrder && authStore.removeFriendTaboo(rule)"
           >
             <text>{{ rule }}</text>
-            <text
-              v-if="authStore.canOrder"
-              class="text-muted font-bold pl-0.5"
-              @click="authStore.removeFriendTaboo(rule)"
-            >
-              ✕
-            </text>
+            <AppIcon v-if="authStore.canOrder" name="close" :size="14" color="#7a736e" />
           </view>
         </view>
-        <view v-if="authStore.canOrder" class="flex items-center gap-1.5">
+        <view v-if="authStore.canOrder" class="flex items-center gap-2">
           <input
             v-model="newTabooInput"
-            placeholder="新增忌口，如：小美：不吃辣 / 老王：免葱蒜"
-            class="flex-1 min-w-0 bg-white rounded-lg px-2.5 py-1 text-xs border border-gray-200"
+            placeholder="如：小美：不吃辣"
+            class="flex-1 min-w-0 bg-white rounded-xl px-3 text-sm border border-gray-200 h-10"
             @confirm="handleAddTaboo"
           />
-          <text
-            class="bg-brand text-white px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0"
+          <view
+            class="icon-btn icon-btn--brand"
             @click="handleAddTaboo"
           >
-            + 添加
-          </text>
+            <AppIcon name="plus" :size="20" color="#ffffff" :stroke-width="2.4" />
+          </view>
         </view>
       </view>
     </view>
 
     <!-- 已点菜品列表区 -->
-    <view v-if="evt" class="flex flex-col gap-2">
-      <view class="flex items-center justify-between px-0.5">
-        <view class="flex items-center gap-1.5">
-          <text class="text-sm font-bold text-ink">
-            本局菜单（{{ orderedCards.length }} 道）
+    <view v-if="evt" class="flex flex-col gap-3">
+      <view class="flex items-center justify-between px-1">
+        <view class="flex items-center gap-2">
+          <text class="text-base font-bold text-ink">
+            菜单（{{ orderedCards.length }}）
           </text>
-          <text
-            class="text-xs text-muted bg-white border border-gray-200 px-1.5 py-0.2 rounded"
+          <view
+            v-if="authStore.isOwner"
+            class="icon-btn icon-btn--sm icon-btn--ghost"
             @click="handleRefreshOrders"
           >
-            ↻ 同步
-          </text>
+            <AppIcon name="refresh" :size="15" color="#7a736e" />
+          </view>
         </view>
-        <text class="text-xs text-brand font-medium" @click="goBrowseToOrder">
-          去菜本挑 ➔
-        </text>
+        <view
+          class="icon-btn icon-btn--sm icon-btn--soft"
+          @click="goBrowseToOrder"
+        >
+          <AppIcon name="arrow-right" :size="17" color="#e06d3b" />
+        </view>
       </view>
 
       <view
         v-if="orderedCards.length === 0"
-        class="bg-white rounded-xl p-6 text-center text-muted text-xs shadow-sm border border-gray-100"
+        class="bg-white rounded-2xl p-8 text-center text-muted text-sm shadow-sm border border-gray-100"
       >
-        当前饭局还没有点菜，点下方「+ 页内点菜」或去菜本挑选吧
+        还没有点菜，点下方 + 挑选拿手菜吧
       </view>
 
-      <!-- 紧凑两行菜品卡片（中式合餐份数 +/-、点单人昵称与备注内联编辑、忌口碰撞徽章） -->
-      <view v-else class="flex flex-col gap-1.5">
+      <!-- 大字宽松菜品卡片 -->
+      <view v-else class="flex flex-col gap-2.5">
         <view
           v-for="(item, idx) in orderedCards"
           :key="item.recipeId"
-          class="bg-white rounded-xl px-3 py-2.5 shadow-sm border border-gray-100"
+          class="bg-white rounded-2xl px-4 py-3.5 shadow-sm border border-gray-100"
         >
-          <view class="flex items-start gap-2.5">
+          <view class="flex items-start gap-3">
             <image
               v-if="item.recipe?.coverImage"
               :src="item.recipe.coverImage"
               mode="aspectFill"
-              class="w-11 h-11 rounded-lg shrink-0 mt-0.5"
+              class="w-13 h-13 rounded-xl shrink-0 mt-0.5"
               @click="goRecipeDetail(item.recipeId)"
             />
 
             <view class="flex-1 min-w-0">
-              <!-- 第 1 行：菜名 + 招牌 + 份数调整 + 移除 -->
               <view class="flex items-center justify-between gap-2">
                 <view
                   class="flex items-center gap-1.5 min-w-0"
                   @click="goRecipeDetail(item.recipeId)"
                 >
-                  <text class="text-sm font-bold text-ink truncate">
+                  <text class="text-base font-bold text-ink truncate">
                     {{ idx + 1 }}. {{ item.recipe?.title || item.recipeId }}
                   </text>
-                  <text
+                  <AppIcon
                     v-if="item.recipe?.isSignature"
-                    class="text-xs bg-brandLight text-brand px-1.5 py-0.2 rounded shrink-0"
-                  >
-                    招牌
-                  </text>
+                    name="star-fill"
+                    :size="15"
+                    color="#e06d3b"
+                  />
                 </view>
 
-                <!-- 中式合餐单菜份数控制（默认 1 份，可调 ×2 双倍等） -->
-                <view class="flex items-center gap-1 shrink-0">
+                <!-- 份数加减 + 移除圆钮 -->
+                <view class="flex items-center gap-1.5 shrink-0">
                   <template v-if="canEditDishes">
-                    <view class="inline-flex items-center bg-gray-100 rounded-lg overflow-hidden">
-                      <text
-                        class="px-2 py-0.5 text-xs font-bold text-ink"
+                    <view class="inline-flex items-center bg-gray-100 rounded-xl overflow-hidden h-8">
+                      <view
+                        class="w-8 h-8 flex items-center justify-center"
                         @click="kitchenStore.adjustDishPortions(item.recipeId, -1)"
                       >
-                        −
-                      </text>
+                        <AppIcon name="minus" :size="14" color="#262322" />
+                      </view>
                       <text
-                        class="px-1.5 py-0.5 text-xs font-bold"
+                        class="px-1.5 text-sm font-bold"
                         :class="item.portions > 1 ? 'text-brand' : 'text-ink'"
                       >
-                        {{ item.portions }}份
+                        {{ item.portions }}
                       </text>
-                      <text
-                        class="px-2 py-0.5 text-xs font-bold text-ink"
+                      <view
+                        class="w-8 h-8 flex items-center justify-center"
                         @click="kitchenStore.adjustDishPortions(item.recipeId, 1)"
                       >
-                        +
-                      </text>
+                        <AppIcon name="plus" :size="14" color="#262322" />
+                      </view>
                     </view>
-                    <text
-                      class="w-5 h-5 rounded-full bg-gray-100 text-muted flex items-center justify-center text-xs ml-0.5"
+                    <view
+                      class="w-8 h-8 rounded-xl bg-gray-100 flex items-center justify-center"
                       @click="kitchenStore.removeDishFromEvent(item.recipeId)"
                     >
-                      ✕
-                    </text>
+                      <AppIcon name="close" :size="15" color="#7a736e" />
+                    </view>
                   </template>
                   <text
                     v-else
-                    class="text-xs px-2 py-0.5 rounded bg-gray-100 text-muted font-medium"
+                    class="text-sm px-2.5 py-0.5 rounded-lg bg-gray-100 text-muted font-semibold"
                   >
-                    {{ item.portions }}份
+                    ×{{ item.portions }}
                   </text>
                 </view>
               </view>
 
-              <!-- 第 2 行：点单人署名与口水话/口味备注（点击可内联修改） + 忌口警告胶囊 -->
-              <view class="flex flex-wrap items-center gap-1.5 mt-1.5">
+              <!-- 点单人与备注 -->
+              <view class="flex flex-wrap items-center gap-2 mt-2">
                 <view
-                  class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-md border"
+                  class="inline-flex items-center gap-1.5 text-sm px-2.5 py-1 rounded-lg border"
                   :class="
                     editingDishId === item.recipeId
                       ? 'bg-brandLight text-brand border-brand font-semibold'
@@ -952,33 +920,32 @@ function goManageLogin() {
                   @click="toggleDishInlineEdit(item)"
                 >
                   <text class="font-medium text-ink">{{ item.orderedBy }}</text>
-                  <text v-if="item.note">：{{ item.note }}</text>
-                  <text v-else-if="canEditDishes" class="text-muted">· 写备注</text>
-                  <text v-if="canEditDishes" class="text-brand ml-0.5">✎</text>
+                  <text v-if="item.note">· {{ item.note }}</text>
+                  <AppIcon v-if="canEditDishes" name="edit" :size="14" color="#e06d3b" />
                 </view>
 
-                <text
+                <view
                   v-for="conf in item.conflicts"
                   :key="conf.ruleText"
-                  class="text-xs bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-md font-medium"
+                  class="inline-flex items-center gap-1 text-sm bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-0.5 rounded-lg font-medium"
                 >
-                  ⚠️ {{ conf.person }}：含{{ conf.matchedItems.join('/') }}
-                </text>
+                  <AppIcon name="alert" :size="14" color="#b45309" />
+                  <text>{{ conf.person }}：{{ conf.matchedItems.join('/') }}</text>
+                </view>
               </view>
             </view>
           </view>
 
-          <!-- 点击点单信息展开的单菜署名/备注与上菜顺序微调面板 -->
+          <!-- 内联修改点单人与备注 -->
           <view
             v-if="editingDishId === item.recipeId && canEditDishes"
-            class="mt-2.5 pt-2 border-t border-gray-100 flex flex-col gap-2"
+            class="mt-3 pt-3 border-t border-gray-100 flex flex-col gap-2.5"
           >
-            <view class="flex items-center gap-1.5 flex-wrap">
-              <text class="text-xs text-muted shrink-0">点单人：</text>
+            <view class="flex items-center gap-2 flex-wrap">
               <text
                 v-for="name in quickOrdererNames"
                 :key="name"
-                class="px-2 py-0.5 rounded-full text-xs"
+                class="px-3 py-1 rounded-full text-sm"
                 :class="
                   dishEditDraft.orderedBy === name
                     ? 'bg-brand text-white font-semibold'
@@ -990,199 +957,200 @@ function goManageLogin() {
               </text>
               <input
                 v-model="dishEditDraft.orderedBy"
-                placeholder="自定义署名"
-                class="w-24 bg-gray-50 rounded-lg px-2 py-0.5 text-xs border border-gray-200"
+                placeholder="署名"
+                class="w-24 bg-gray-50 rounded-xl px-2.5 text-sm border border-gray-200 h-9"
               />
             </view>
 
-            <view class="flex items-center gap-1 flex-wrap">
-              <text class="text-xs text-muted shrink-0">快捷备注：</text>
+            <view class="flex items-center gap-1.5 flex-wrap">
               <text
                 v-for="preset in QUICK_NOTE_PRESETS"
                 :key="preset"
-                class="px-2 py-0.5 rounded-full text-xs bg-gray-100 text-ink"
+                class="px-3 py-1 rounded-full text-sm bg-gray-100 text-ink"
                 @click="toggleQuickNotePreset(preset)"
               >
                 {{ preset }}
               </text>
             </view>
 
-            <view class="flex items-center gap-1.5">
+            <view class="flex items-center gap-2">
               <input
                 v-model="dishEditDraft.note"
-                placeholder="填写单菜备注（如：少辣多汤、最后撒香菜）"
-                class="flex-1 min-w-0 bg-gray-50 rounded-lg px-2.5 py-1 text-xs border border-gray-200"
+                placeholder="口味备注（如：少辣多汤）"
+                class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 text-sm border border-gray-200 h-10"
                 @confirm="saveDishInlineEdit(item.recipeId)"
               />
-              <text
+              <view
                 v-if="idx > 0"
-                class="text-xs bg-gray-100 text-ink px-2 py-1 rounded-lg shrink-0"
+                class="icon-btn icon-btn--sm icon-btn--muted"
                 @click="kitchenStore.moveOrderedDish(idx, -1)"
               >
-                ↑
-              </text>
-              <text
+                <AppIcon name="arrow-up" :size="16" color="#262322" />
+              </view>
+              <view
                 v-if="idx < orderedCards.length - 1"
-                class="text-xs bg-gray-100 text-ink px-2 py-1 rounded-lg shrink-0"
+                class="icon-btn icon-btn--sm icon-btn--muted"
                 @click="kitchenStore.moveOrderedDish(idx, 1)"
               >
-                ↓
-              </text>
-              <text
-                class="text-xs bg-brand text-white px-2.5 py-1 rounded-lg font-semibold shrink-0"
+                <AppIcon name="arrow-down" :size="16" color="#262322" />
+              </view>
+              <view
+                class="icon-btn icon-btn--brand"
                 @click="saveDishInlineEdit(item.recipeId)"
               >
-                保存
-              </text>
+                <AppIcon name="check" :size="18" color="#ffffff" :stroke-width="2.4" />
+              </view>
             </view>
           </view>
         </view>
       </view>
     </view>
 
-    <!-- 底部悬浮主操作栏（使用 --window-bottom 避让 H5 底部 TabBar） -->
+    <!-- 底部悬浮主操作栏 -->
     <view
-      v-if="evt && (canEditDishes || orderedCards.length > 0 || (evt.status === 'done' && authStore.isOwner))"
-      class="bottom-action-bar fixed left-0 right-0 bg-white px-3 py-2 flex gap-2 border-t border-gray-100 z-20"
+      v-if="evt && (canEditDishes || orderedCards.length > 0 || (evt.status === 'done' && authStore.canUseWorkspace))"
+      class="bottom-action-bar fixed left-0 right-0 bg-white px-4 py-3 flex gap-3 border-t border-gray-100 z-20"
     >
       <view
         v-if="canEditDishes"
-        class="flex-1 bg-brandLight text-brand text-center py-2.5 rounded-xl font-bold text-xs"
+        class="flex-1 bg-brandLight text-brand py-3 rounded-2xl font-bold text-base flex items-center justify-center gap-2"
         @click="openMenuDrawer"
       >
-        + 页内点菜
+        <AppIcon name="plus" :size="20" color="#e06d3b" :stroke-width="2.4" />
+        <text>点菜</text>
       </view>
       <view
-        v-else-if="evt.status === 'done' && authStore.isOwner"
-        class="flex-1 bg-brandLight text-brand text-center py-2.5 rounded-xl font-bold text-xs"
+        v-else-if="evt.status === 'done' && authStore.canUseWorkspace"
+        class="flex-1 bg-brandLight text-brand py-3 rounded-2xl font-bold text-base flex items-center justify-center gap-2"
         @click="cloneCurrentEvent"
       >
-        复刻本局菜单
+        <AppIcon name="duplicate" :size="20" color="#e06d3b" />
+        <text>复刻</text>
       </view>
       <view
         v-if="orderedCards.length > 0"
-        class="flex-2 bg-brand text-white text-center py-2.5 rounded-xl font-bold text-xs shadow px-3"
+        class="flex-2 bg-brand text-white py-3 rounded-2xl font-bold text-base shadow px-4 flex items-center justify-center gap-2"
         @click="generateShopping"
       >
-        汇总生成买菜清单（{{ orderedCards.length }}道）
+        <AppIcon name="cart" :size="20" color="#ffffff" />
+        <text>生成清单（{{ orderedCards.length }}）</text>
       </view>
     </view>
 
-    <!-- 分享饭局邀约到群弹窗 -->
+    <!-- 分享饭局邀约弹窗 -->
     <view
       v-if="showShareModal && evt"
       class="drawer-mask fixed inset-0 flex items-center justify-center px-5"
       @click="showShareModal = false"
     >
-      <view class="bg-white rounded-2xl p-4 w-full max-w-sm shadow-lg flex flex-col gap-3" @click.stop>
+      <view class="bg-white rounded-2xl p-5 w-full max-w-sm shadow-lg flex flex-col gap-4" @click.stop>
         <view class="flex items-center justify-between">
-          <text class="text-base font-bold text-ink">分享饭局邀约到微信群</text>
-          <text class="text-xs text-muted px-1" @click="showShareModal = false">✕</text>
-        </view>
-
-        <view class="bg-bg rounded-xl p-3 border border-gray-100 text-xs">
-          <view class="font-bold text-ink text-sm mb-1">🍽️ {{ evt.title }}</view>
-          <view class="text-muted">
-            {{ evt.mealDate }} · {{ evt.mealSlot }}{{ evt.headcount ? ` · 约${evt.headcount}人` : '' }}
-            · 当前已点 {{ orderedCards.length }} 道
-          </view>
-          <view class="text-brand mt-1.5 leading-snug">
-            群友点击分享卡片/链接即可免注册进入「好友受邀点菜页」，翻牌想吃的拿手菜、附议加菜并登记忌口。
+          <text class="text-lg font-bold text-ink">{{ evt.title }}</text>
+          <view class="icon-btn icon-btn--sm icon-btn--muted" @click="showShareModal = false">
+            <AppIcon name="close" :size="18" color="#7a736e" />
           </view>
         </view>
 
-        <view class="flex flex-col gap-2">
+        <view class="bg-gray-50 rounded-2xl p-3.5 border border-gray-100 text-sm text-muted leading-relaxed">
+          {{ evt.mealDate }} · {{ evt.mealSlot }}{{ evt.headcount ? ` · 约${evt.headcount}人` : '' }} · 已点 {{ orderedCards.length }} 道
+        </view>
+
+        <view class="flex flex-col gap-2.5">
           <!-- #ifdef MP-WEIXIN -->
           <button
             open-type="share"
             class="share-card-btn bg-brand text-white"
             @click="showShareModal = false"
           >
-            💬 一键转发小程序点菜卡到群里
+            转发微信群点菜卡片
           </button>
           <view
-            class="bg-brandLight text-brand text-center py-2.5 rounded-xl text-xs font-bold"
+            class="bg-brandLight text-brand py-3 rounded-2xl text-base font-bold flex items-center justify-center gap-2"
             @click="copyInviteMessage"
           >
-            📋 复制群邀约文字
+            <AppIcon name="copy" :size="19" color="#e06d3b" />
+            <text>复制群邀约</text>
           </view>
           <!-- #endif -->
 
           <!-- #ifndef MP-WEIXIN -->
           <view
-            class="bg-brand text-white text-center py-2.5 rounded-xl text-xs font-bold shadow-sm"
+            class="bg-brand text-white py-3 rounded-2xl text-base font-bold shadow-sm flex items-center justify-center gap-2"
             @click="copyInviteMessage"
           >
-            📋 复制群邀约文字 + 专属点菜链接
+            <AppIcon name="copy" :size="19" color="#ffffff" />
+            <text>复制点菜链接</text>
           </view>
           <!-- #endif -->
 
           <view
-            class="bg-gray-100 text-ink text-center py-2 rounded-xl text-xs font-semibold"
+            class="bg-gray-100 text-ink py-2.5 rounded-2xl text-sm font-semibold flex items-center justify-center gap-2"
             @click="previewFriendInvitePage"
           >
-            👀 预览「群友点击进入点菜」页面效果
+            <AppIcon name="eye" :size="18" color="#262322" />
+            <text>预览受邀点菜页</text>
           </view>
         </view>
 
         <view
           v-if="authStore.isOwner"
-          class="flex items-center justify-between pt-2 border-t border-gray-100 text-xs text-muted"
+          class="flex items-center justify-between pt-3 border-t border-gray-100 text-sm text-muted"
         >
-          <text class="truncate mr-2">邀约口令：{{ authStore.inviteToken }}</text>
-          <text class="text-red-500 shrink-0 underline" @click="handleResetToken">
-            重置口令(使旧链接作废)
-          </text>
+          <text class="truncate mr-2 font-mono">{{ authStore.inviteToken }}</text>
+          <view class="icon-btn icon-btn--sm icon-btn--danger" @click="handleResetToken">
+            <AppIcon name="refresh" :size="16" color="#ef4444" />
+          </view>
         </view>
       </view>
     </view>
 
-    <!-- 页内快捷点菜抽屉 / 点菜墙 -->
+    <!-- 页内快捷点菜抽屉 -->
     <view
       v-if="showMenuDrawer"
       class="drawer-mask fixed inset-0 flex flex-col justify-end"
       @click="showMenuDrawer = false"
     >
       <view
-        class="drawer-sheet bg-bg rounded-t-2xl flex flex-col overflow-hidden"
+        class="drawer-sheet bg-surface rounded-t-2xl flex flex-col overflow-hidden"
         @click.stop
       >
-        <!-- 抽屉顶栏：点菜署名 + 完成关闭 -->
-        <view class="bg-white px-3.5 py-2.5 border-b border-gray-100 flex items-center justify-between gap-2 shrink-0">
-          <view class="flex items-center gap-1.5 min-w-0">
-            <text class="text-sm font-bold text-ink shrink-0">
-              点菜墙（已选 {{ orderedCards.length }}）
+        <view class="bg-white px-4 py-3 border-b border-gray-100 flex items-center justify-between gap-2 shrink-0">
+          <view class="flex items-center gap-2.5 min-w-0">
+            <text class="text-base font-bold text-ink shrink-0">
+              点菜（{{ orderedCards.length }}）
             </text>
-            <view class="flex items-center gap-1 bg-gray-50 border border-gray-200 rounded-lg px-2 py-0.5">
-              <text class="text-xs text-muted shrink-0">署名</text>
+            <view class="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1">
+              <AppIcon name="user" :size="15" color="#7a736e" />
               <input
                 v-model="drawerOrderer"
-                placeholder="昵称"
-                class="w-16 text-xs text-ink font-semibold"
+                placeholder="署名"
+                class="w-16 text-sm text-ink font-semibold"
               />
             </view>
           </view>
-          <text
-            class="bg-brand text-white px-3 py-1 rounded-lg text-xs font-bold shrink-0"
+          <view
+            class="icon-btn icon-btn--brand"
             @click="showMenuDrawer = false"
           >
-            选好了
-          </text>
+            <AppIcon name="check" :size="20" color="#ffffff" :stroke-width="2.4" />
+          </view>
         </view>
 
-        <!-- 抽屉搜索与标签横滑筛选 -->
-        <view class="bg-white px-3 py-2 border-b border-gray-100 flex flex-col gap-1.5 shrink-0">
-          <input
-            v-model="drawerKeyword"
-            placeholder="搜想吃的菜名、食材（如牛肉、豆腐）"
-            class="bg-gray-50 rounded-lg px-2.5 py-1 text-xs border border-gray-200"
-          />
+        <view class="bg-white px-4 py-2.5 border-b border-gray-100 flex flex-col gap-2 shrink-0">
+          <view class="flex items-center gap-2 bg-gray-50 rounded-xl px-3 border border-gray-200 h-10">
+            <AppIcon name="search" :size="17" color="#7a736e" />
+            <input
+              v-model="drawerKeyword"
+              placeholder="搜菜名、食材"
+              class="flex-1 text-sm text-ink"
+            />
+          </view>
           <scroll-view scroll-x class="whitespace-nowrap">
-            <view class="inline-flex items-center gap-1 py-0.5">
+            <view class="inline-flex items-center gap-1.5 py-0.5">
               <text
                 v-for="tag in ['全部', '招牌', ...recipeStore.allIngredientTags]"
                 :key="tag"
-                class="px-2.5 py-0.5 rounded-full text-xs font-medium"
+                class="px-3 py-1 rounded-full text-sm font-medium"
                 :class="drawerTag === tag ? 'bg-brand text-white' : 'bg-gray-100 text-ink'"
                 @click="drawerTag = tag"
               >
@@ -1192,73 +1160,73 @@ function goManageLogin() {
           </scroll-view>
         </view>
 
-        <!-- 抽屉私房菜单滚动列表 -->
         <scroll-view scroll-y class="flex-1 min-h-0">
-          <view class="p-2.5 pb-8 flex flex-col gap-1.5">
+          <view class="p-3.5 pb-10 flex flex-col gap-2.5">
             <view
               v-if="drawerRecipes.length === 0"
-              class="bg-white rounded-xl p-6 text-center text-xs text-muted"
+              class="bg-white rounded-2xl p-8 text-center text-sm text-muted"
             >
-              未找到匹配的私房菜
+              暂无匹配菜谱
             </view>
 
             <view
               v-for="entry in drawerRecipes"
               :key="entry.recipe.id"
-              class="bg-white rounded-xl px-3 py-2 shadow-sm border flex items-center justify-between gap-2"
+              class="bg-white rounded-2xl px-4 py-3 shadow-sm border flex items-center justify-between gap-3"
               :class="entry.ordered ? 'border-brand' : 'border-gray-100'"
             >
               <view
-                class="flex items-center gap-2 flex-1 min-w-0"
+                class="flex items-center gap-3 flex-1 min-w-0"
                 @click="goRecipeDetail(entry.recipe.id)"
               >
                 <image
                   v-if="entry.recipe.coverImage"
                   :src="entry.recipe.coverImage"
                   mode="aspectFill"
-                  class="w-10 h-10 rounded-lg shrink-0"
+                  class="w-12 h-12 rounded-xl shrink-0"
                 />
                 <view class="flex-1 min-w-0">
                   <view class="flex items-center gap-1.5 min-w-0">
-                    <text class="text-sm font-bold text-ink truncate">
+                    <text class="text-base font-bold text-ink truncate">
                       {{ entry.recipe.title }}
                     </text>
-                    <text
+                    <AppIcon
                       v-if="entry.recipe.isSignature"
-                      class="text-xs bg-brandLight text-brand px-1.5 py-0.2 rounded shrink-0"
-                    >
-                      招牌
-                    </text>
+                      name="star-fill"
+                      :size="15"
+                      color="#e06d3b"
+                    />
                   </view>
-                  <view class="flex flex-wrap items-center gap-1 mt-1">
+                  <view class="flex flex-wrap items-center gap-1.5 mt-1.5">
                     <text
                       v-for="t in entry.recipe.tags"
                       :key="t"
-                      class="text-xs bg-gray-100 text-muted px-1.5 py-0.2 rounded"
+                      class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-lg"
                     >
                       {{ t }}
                     </text>
                     <text
                       v-if="entry.conflicts.length > 0"
-                      class="text-xs bg-amber-50 text-amber-700 px-1.5 py-0.2 rounded"
+                      class="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded-lg"
                     >
-                      ⚠️ {{ entry.conflicts[0].person }}忌口
+                      ⚠️ {{ entry.conflicts[0].person }}
                     </text>
                   </view>
                 </view>
               </view>
 
-              <text
-                class="px-2.5 py-1 rounded-lg text-xs font-bold shrink-0"
-                :class="
-                  entry.ordered
-                    ? 'bg-brandLight text-brand border border-brand'
-                    : 'bg-brand text-white'
-                "
+              <view
+                class="icon-btn"
+                :class="entry.ordered ? 'icon-btn--brand' : 'icon-btn--soft'"
                 @click="toggleDishFromDrawer(entry.recipe.id)"
               >
-                {{ entry.ordered ? '✓ 已点' : '+ 点菜' }}
-              </text>
+                <AppIcon
+                  :name="entry.ordered ? 'check' : 'plus'"
+                  :size="20"
+                  :color="entry.ordered ? '#ffffff' : '#e06d3b'"
+                  :stroke-width="2.4"
+                />
+              </view>
             </view>
           </view>
         </scroll-view>
@@ -1269,34 +1237,20 @@ function goManageLogin() {
 
 <style scoped>
 .page-wrap {
-  padding-bottom: calc(76px + var(--window-bottom, 0px));
+  padding-bottom: calc(92px + var(--window-bottom, 0px));
 }
 
 .bottom-action-bar {
   bottom: var(--window-bottom, 0px);
 }
 
-.share-pill {
-  margin: 0;
-  padding: 2px 8px;
-  font-size: 12px;
-  line-height: 1.5;
-  font-weight: 600;
-  border-radius: 8px;
-  border: none;
-}
-
-.share-pill::after {
-  border: none;
-}
-
 .share-card-btn {
   margin: 0;
-  padding: 10px 14px;
-  font-size: 13px;
+  padding: 12px 16px;
+  font-size: 16px;
   line-height: 1.4;
   font-weight: 700;
-  border-radius: 12px;
+  border-radius: 16px;
   border: none;
   width: 100%;
 }
@@ -1311,7 +1265,7 @@ function goManageLogin() {
 }
 
 .drawer-sheet {
-  height: 76vh;
+  height: 78vh;
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 </style>

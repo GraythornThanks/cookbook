@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
+import AppIcon from '@/components/AppIcon.vue'
 import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
 import StepFlowArrow from '@/components/StepFlowArrow.vue'
 import { buildStepSegments } from '@/core/timerTokens'
@@ -27,7 +28,7 @@ const batchLabelWidth = computed(() => {
     return Math.max(max, text.length)
   }, 3)
   const clamped = Math.min(Math.max(maxLen, 3), 6)
-  return `${clamped * 13 + 10}px`
+  return `${clamped * 15 + 16}px`
 })
 
 function syncNavTitle() {
@@ -88,14 +89,14 @@ async function orderThisDish() {
   }
   const status = await kitchenStore.addDishToEvent(
     recipe.value.id,
-    authStore.isOwner ? '主理人' : '好友',
+    authStore.isOwner ? '主理人' : '我',
   )
   if (status === 'locked') {
-    uni.showToast({ title: '当前饭局已截单，请先在饭局页重开', icon: 'none' })
+    uni.showToast({ title: '当前饭局已截单', icon: 'none' })
     return
   }
   uni.showToast({
-    title: `已加入「${kitchenStore.activeEvent?.title || '本局菜单'}」`,
+    title: `已加入「${kitchenStore.activeEvent?.title || '菜单'}」`,
     icon: 'success',
   })
 }
@@ -108,8 +109,8 @@ function goEditRecipe() {
 function handleDeleteRecipe() {
   if (!recipe.value) return
   uni.showModal({
-    title: '删除菜谱',
-    content: `确定要从私房菜本移除「${recipe.value.title}」吗？`,
+    title: '移除菜谱',
+    content: `确定移除「${recipe.value.title}」吗？`,
     confirmColor: '#ef4444',
     success: async (res) => {
       if (res.confirm && recipe.value) {
@@ -129,89 +130,79 @@ function startCookingMode() {
 </script>
 
 <template>
-  <view v-if="recipe" class="px-3 py-2.5 pb-20">
-    <!-- 全局共享的置顶悬浮定时栏（返回首页或切换其他菜谱均保留继续运行） -->
+  <view v-if="recipe" class="px-4 py-4 pb-28">
     <GlobalTimerBar :current-recipe-id="recipe.id" />
 
     <image
       v-if="recipe.coverImage"
       :src="recipe.coverImage"
       mode="aspectFill"
-      class="w-full h-36 rounded-xl mb-2.5 shadow-sm"
+      class="w-full h-48 rounded-2xl mb-4 shadow-sm"
       @click="previewCover"
     />
 
-    <!-- 紧凑顶栏：食材标签 + 编辑/删除 -->
-    <view
-      v-if="recipe.isSignature || recipe.tags.length > 0 || authStore.isOwner"
-      class="flex items-center justify-between gap-2 mb-2"
-    >
-      <view class="flex items-center flex-wrap gap-1 min-w-0">
-        <text
-          v-if="recipe.isSignature"
-          class="text-xs bg-brandLight text-brand px-2 py-0.5 rounded-full font-semibold"
-        >
-          招牌
-        </text>
-        <text
-          v-for="t in recipe.tags"
-          :key="t"
-          class="text-xs bg-white text-muted px-2 py-0.5 rounded-full border border-gray-200"
-        >
-          {{ t }}
-        </text>
+    <!-- 顶栏：大号标题 + 标签 + 右侧纯图标编辑/删除 -->
+    <view class="flex items-start justify-between gap-3 mb-4">
+      <view class="flex-1 min-w-0">
+        <view class="flex items-center gap-2">
+          <text class="text-xl font-bold text-ink leading-snug">{{ recipe.title }}</text>
+          <AppIcon v-if="recipe.isSignature" name="star-fill" :size="18" color="#e06d3b" />
+        </view>
+        <view v-if="recipe.tags.length > 0" class="flex items-center flex-wrap gap-2 mt-2.5">
+          <text
+            v-for="t in recipe.tags"
+            :key="t"
+            class="text-sm bg-white text-muted px-3 py-1 rounded-full border border-gray-200"
+          >
+            {{ t }}
+          </text>
+        </view>
       </view>
 
-      <view v-if="authStore.isOwner" class="flex items-center gap-1.5 shrink-0">
-        <text
-          class="text-xs bg-brandLight text-brand font-semibold px-2.5 py-1 rounded-lg"
-          @click="goEditRecipe"
-        >
-          编辑
-        </text>
-        <text
-          class="text-xs bg-white text-muted px-2 py-1 rounded-lg border border-gray-200"
-          @click="handleDeleteRecipe"
-        >
-          删除
-        </text>
+      <view v-if="authStore.canUseWorkspace" class="flex items-center gap-2 shrink-0">
+        <view class="icon-btn icon-btn--soft" @click="goEditRecipe">
+          <AppIcon name="edit" :size="19" color="#e06d3b" />
+        </view>
+        <view class="icon-btn icon-btn--danger" @click="handleDeleteRecipe">
+          <AppIcon name="trash" :size="19" color="#ef4444" />
+        </view>
       </view>
     </view>
 
-    <!-- 紧凑备注条 -->
+    <!-- 备注条 -->
     <view
       v-if="recipeNote"
-      class="mb-2.5 px-3 py-2 bg-brandLight rounded-xl text-xs text-brand font-medium leading-snug"
+      class="mb-4 px-4 py-3 bg-brandLight rounded-2xl text-sm text-brand font-medium leading-relaxed"
     >
-      备注：{{ recipeNote }}
+      {{ recipeNote }}
     </view>
 
-    <!-- 食材用料：左列统一宽度且名称严格左对齐 -->
-    <view v-if="batches.length > 0" class="mb-3">
-      <view class="flex items-center justify-between px-0.5 mb-1.5">
-        <text class="text-xs font-bold text-muted">食材用料（{{ batches.length }} 批）</text>
+    <!-- 食材用料：宽松大字卡片 -->
+    <view v-if="batches.length > 0" class="mb-5">
+      <view class="flex items-center justify-between px-1 mb-2.5">
+        <text class="text-base font-bold text-ink">用料（{{ batches.length }}）</text>
       </view>
 
-      <view class="flex flex-col gap-1.5">
+      <view class="flex flex-col gap-2.5">
         <view
           v-for="(batch, bIdx) in batches"
           :key="batch.id"
-          class="bg-white rounded-xl px-3 py-2 shadow-sm border border-gray-100 flex items-start gap-2.5"
+          class="bg-white rounded-2xl px-4 py-3.5 shadow-sm border border-gray-100 flex items-start gap-3"
         >
           <view
             class="shrink-0 pt-0.5 text-left"
             :style="{ width: batchLabelWidth }"
           >
-            <text class="inline-block w-full text-left bg-brandLight text-brand text-xs font-bold px-2 py-0.5 rounded-md box-border">
+            <text class="inline-block w-full text-left bg-brandLight text-brand text-sm font-bold px-2.5 py-1 rounded-lg box-border">
               {{ batch.name || `材料 ${bIdx + 1}` }}
             </text>
           </view>
 
-          <view class="flex flex-wrap gap-1.5 flex-1">
+          <view class="flex flex-wrap gap-2 flex-1">
             <text
               v-for="(line, iIdx) in batch.items"
               :key="`${batch.id}-${iIdx}`"
-              class="text-xs bg-gray-50 text-ink px-2 py-0.5 rounded border border-gray-100 leading-snug"
+              class="text-sm bg-gray-50 text-ink px-3 py-1 rounded-lg border border-gray-100 leading-relaxed"
             >
               {{ line }}
             </text>
@@ -220,26 +211,29 @@ function startCookingMode() {
       </view>
     </view>
 
-    <!-- 烹饪步骤：点击任意内联时间标签即可直接进入全局倒计时模式 -->
-    <view class="mb-3">
-      <view class="flex items-center justify-between px-0.5 mb-1.5">
-        <text class="text-xs font-bold text-muted">烹饪步骤（{{ recipe.steps.length }} 步）</text>
-        <text class="text-xs text-muted">点击橙色时间标签直接计时</text>
+    <!-- 烹饪步骤：16px 大字阅读 + 点击时间标签直接倒计时 -->
+    <view class="mb-4">
+      <view class="flex items-center justify-between px-1 mb-2.5">
+        <text class="text-base font-bold text-ink">步骤（{{ recipe.steps.length }}）</text>
+        <view class="flex items-center gap-1 text-sm text-muted">
+          <AppIcon name="timer" :size="15" color="#e06d3b" />
+          <text>点时间直接计时</text>
+        </view>
       </view>
 
-      <view class="flex flex-col gap-2">
+      <view class="flex flex-col gap-3">
         <view
           v-for="(s, idx) in recipe.steps"
           :key="s.stepNo"
-          class="step-card relative bg-white rounded-xl shadow-sm border border-gray-100"
+          class="step-card relative bg-white rounded-2xl shadow-sm border border-gray-100"
         >
-          <StepFlowArrow v-if="idx > 0" :offset-x="39" />
+          <StepFlowArrow v-if="idx > 0" :offset-x="46" />
 
           <view class="step-row flex items-start">
-            <text class="step-num bg-brand text-white text-xs font-bold rounded-full flex items-center justify-center shrink-0">
+            <text class="step-num bg-brand text-white text-sm font-bold rounded-full flex items-center justify-center shrink-0">
               {{ s.stepNo }}
             </text>
-            <view class="flex-1 text-sm text-ink leading-relaxed">
+            <view class="flex-1 text-base text-ink leading-relaxed">
               <template v-for="seg in getSegments(s)" :key="seg.key">
                 <text v-if="seg.type === 'text'">{{ seg.content }}</text>
                 <text
@@ -268,11 +262,11 @@ function startCookingMode() {
       </view>
     </view>
 
-    <!-- 紧凑底部悬浮操作栏 -->
-    <view class="fixed bottom-0 left-0 right-0 bg-white px-3 py-2 flex gap-2.5 border-t border-gray-100 z-10">
+    <!-- 底部宽敞悬浮操作栏 -->
+    <view class="bottom-bar fixed bottom-0 left-0 right-0 bg-white px-4 py-3 flex gap-3 border-t border-gray-100 z-10">
       <view
-        v-if="authStore.isOwner"
-        class="flex-1 text-center py-2.5 rounded-xl font-bold text-xs"
+        v-if="authStore.canUseWorkspace"
+        class="flex-1 py-3 rounded-2xl font-bold text-base flex items-center justify-center gap-2"
         :class="
           isOrderedInActiveEvent
             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
@@ -280,13 +274,20 @@ function startCookingMode() {
         "
         @click="orderThisDish"
       >
-        {{ isOrderedInActiveEvent ? '✓ 已在本局菜单（去查看）' : '+ 加入点菜池' }}
+        <AppIcon
+          :name="isOrderedInActiveEvent ? 'check' : 'plus'"
+          :size="20"
+          :color="isOrderedInActiveEvent ? '#047857' : '#e06d3b'"
+          :stroke-width="2.4"
+        />
+        <text>{{ isOrderedInActiveEvent ? '已在菜单' : '加入菜单' }}</text>
       </view>
       <view
-        class="flex-1 bg-brand text-white text-center py-2.5 rounded-xl font-bold text-xs"
+        class="flex-1 bg-brand text-white py-3 rounded-2xl font-bold text-base flex items-center justify-center gap-2 shadow-sm"
         @click="startCookingMode"
       >
-        大字跟做视图
+        <AppIcon name="pot" :size="20" color="#ffffff" />
+        <text>跟做</text>
       </view>
     </view>
   </view>
@@ -294,26 +295,26 @@ function startCookingMode() {
 
 <style scoped>
 .step-card {
-  padding: 11px 12px 10px 12px;
+  padding: 15px 16px;
 }
 
 .step-row {
-  gap: 10px;
+  gap: 12px;
 }
 
 .step-num {
-  width: 22px;
-  height: 22px;
-  margin-top: 2px;
+  width: 28px;
+  height: 28px;
+  margin-top: 1px;
 }
 
 .time-chip {
   display: inline-block;
-  margin: 0 3px;
-  padding: 1px 7px;
+  margin: 0 4px;
+  padding: 2px 10px;
   border-radius: 9999px;
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 14px;
+  line-height: 1.5;
   font-weight: 700;
   color: #e06d3b;
   background-color: #fff3ec;
@@ -329,6 +330,10 @@ function startCookingMode() {
 .time-chip.is-paused {
   color: #92400e;
   background-color: #fef3c7;
-  border-color: #fcd34d;
+  border: 1px solid #fcd34d;
+}
+
+.bottom-bar {
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 }
 </style>

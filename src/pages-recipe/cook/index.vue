@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watchEffect } from 'vue'
 import { onLoad, onUnload } from '@dcloudio/uni-app'
+import AppIcon from '@/components/AppIcon.vue'
 import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
 import StepFlowArrow from '@/components/StepFlowArrow.vue'
 import { buildStepSegments } from '@/core/timerTokens'
@@ -28,7 +29,7 @@ const batchLabelWidth = computed(() => {
     return Math.max(max, text.length)
   }, 3)
   const clamped = Math.min(Math.max(maxLen, 3), 6)
-  return `${clamped * 13 + 16}px`
+  return `${clamped * 15 + 22}px`
 })
 
 watchEffect(() => {
@@ -47,7 +48,6 @@ onLoad(async (query) => {
 })
 
 function leaveCookPage() {
-  // 退出跟做页时仅取消页面强制常亮；若仍有全局定时在跑，timerStore 会继续保持常亮与倒计时！
   timerStore.setPageKeepAwake(false)
 }
 
@@ -98,46 +98,55 @@ function finishCooking() {
 </script>
 
 <template>
-  <view v-if="recipe && currentStep" class="px-3 py-2.5 min-h-screen flex flex-col justify-between pb-6">
+  <view v-if="recipe && currentStep" class="px-4 py-4 min-h-screen flex flex-col justify-between pb-10">
     <view>
-      <!-- 紧凑常亮状态与视图切换 -->
-      <view class="flex items-center justify-between bg-brandLight text-brand px-2.5 py-1.5 rounded-xl text-xs font-semibold mb-2">
-        <text>{{ timerStore.keepScreenAwake ? '屏幕常亮中（点步骤内时间可直接计时）' : '沉浸跟做' }}</text>
-        <view class="flex items-center gap-1 bg-white rounded-lg p-0.5 shrink-0">
-          <text
-            class="px-2 py-0.5 rounded"
-            :class="layoutMode === 'cards' ? 'bg-brand text-white' : 'text-muted'"
+      <!-- 顶栏：常亮提示 + 纯图标布局切换（多卡片流 / 滑动单卡） -->
+      <view class="flex items-center justify-between bg-brandLight text-brand px-4 py-2.5 rounded-2xl text-sm font-semibold mb-3.5">
+        <view class="flex items-center gap-2">
+          <AppIcon name="timer" :size="18" color="#e06d3b" />
+          <text>{{ timerStore.keepScreenAwake ? '屏幕常亮 · 点时间计时' : '跟做视图' }}</text>
+        </view>
+        <view class="flex items-center gap-1 bg-white rounded-xl p-1 shrink-0">
+          <view
+            class="w-9 h-8 rounded-lg flex items-center justify-center"
+            :class="layoutMode === 'cards' ? 'bg-brand' : ''"
             @click="layoutMode = 'cards'"
           >
-            多卡片流
-          </text>
-          <text
-            class="px-2 py-0.5 rounded"
-            :class="layoutMode === 'deck' ? 'bg-brand text-white' : 'text-muted'"
+            <AppIcon
+              name="cards"
+              :size="18"
+              :color="layoutMode === 'cards' ? '#ffffff' : '#7a736e'"
+            />
+          </view>
+          <view
+            class="w-9 h-8 rounded-lg flex items-center justify-center"
+            :class="layoutMode === 'deck' ? 'bg-brand' : ''"
             @click="layoutMode = 'deck'"
           >
-            滑动单卡
-          </text>
+            <AppIcon
+              name="swipe"
+              :size="18"
+              :color="layoutMode === 'deck' ? '#ffffff' : '#7a736e'"
+            />
+          </view>
         </view>
       </view>
 
-      <!-- 全局共享置顶计时器栏 -->
       <GlobalTimerBar :current-recipe-id="recipe.id" />
 
-      <!-- 紧凑备注提醒 -->
       <view
         v-if="recipeNote"
-        class="bg-amber-50 text-amber-800 px-3 py-1.5 rounded-xl text-xs mb-2 border border-amber-200 leading-snug"
+        class="bg-amber-50 text-amber-800 px-4 py-3 rounded-2xl text-sm mb-3.5 border border-amber-200 leading-relaxed"
       >
-        备注：{{ recipeNote }}
+        {{ recipeNote }}
       </view>
 
-      <!-- 分批材料核对区：名称严格左对齐 -->
-      <view v-if="batches.length > 0" class="flex flex-col gap-1.5 mb-2.5">
+      <!-- 分批材料核对区 -->
+      <view v-if="batches.length > 0" class="flex flex-col gap-2.5 mb-4">
         <view
           v-for="(batch, bIdx) in batches"
           :key="batch.id"
-          class="bg-white rounded-xl px-2.5 py-2 shadow-sm border flex items-start gap-2.5"
+          class="bg-white rounded-2xl px-4 py-3 shadow-sm border flex items-start gap-3"
           :class="
             readyBatches.includes(batch.id)
               ? 'border-emerald-200 opacity-60'
@@ -150,7 +159,7 @@ function finishCooking() {
             :style="{ width: batchLabelWidth }"
           >
             <text
-              class="inline-block w-full text-left text-xs font-bold px-2 py-0.5 rounded box-border"
+              class="inline-block w-full text-left text-sm font-bold px-2.5 py-1 rounded-lg box-border"
               :class="
                 readyBatches.includes(batch.id)
                   ? 'bg-emerald-100 text-emerald-700'
@@ -161,11 +170,11 @@ function finishCooking() {
             </text>
           </view>
 
-          <view class="flex flex-wrap gap-1 flex-1">
+          <view class="flex flex-wrap gap-2 flex-1">
             <text
               v-for="(line, iIdx) in batch.items"
               :key="`${batch.id}-${iIdx}`"
-              class="text-xs bg-gray-50 text-ink px-2 py-0.5 rounded border border-gray-100"
+              class="text-sm bg-gray-50 text-ink px-3 py-1 rounded-lg border border-gray-100"
             >
               {{ line }}
             </text>
@@ -173,12 +182,12 @@ function finishCooking() {
         </view>
       </view>
 
-      <!-- 模式 A：紧凑多卡片流 -->
-      <view v-if="layoutMode === 'cards'" class="flex flex-col gap-2">
+      <!-- 模式 A：大字多卡片流 -->
+      <view v-if="layoutMode === 'cards'" class="flex flex-col gap-3">
         <view
           v-for="(step, idx) in recipe.steps"
           :key="step.stepNo"
-          class="step-card relative bg-white rounded-xl shadow-sm border"
+          class="step-card relative bg-white rounded-2xl shadow-sm border"
           :class="
             doneSteps.includes(step.stepNo)
               ? 'border-emerald-200 opacity-60'
@@ -187,16 +196,16 @@ function finishCooking() {
         >
           <StepFlowArrow
             v-if="idx > 0"
-            :offset-x="39"
+            :offset-x="46"
             :done="doneSteps.includes(recipe.steps[idx - 1].stepNo)"
           />
 
-          <view class="flex items-start justify-between gap-2">
+          <view class="flex items-start justify-between gap-3">
             <view class="step-row flex items-start flex-1">
-              <text class="step-num bg-brand text-white text-xs font-bold rounded-full flex items-center justify-center shrink-0">
+              <text class="step-num bg-brand text-white text-sm font-bold rounded-full flex items-center justify-center shrink-0">
                 {{ step.stepNo }}
               </text>
-              <view class="text-base font-bold text-ink leading-relaxed flex-1">
+              <view class="text-lg font-bold text-ink leading-relaxed flex-1">
                 <template v-for="seg in getSegments(step)" :key="seg.key">
                   <text v-if="seg.type === 'text'">{{ seg.content }}</text>
                   <text
@@ -222,28 +231,29 @@ function finishCooking() {
               </view>
             </view>
 
-            <text
-              class="text-xs font-semibold px-2 py-0.5 rounded-full shrink-0"
-              :class="
-                doneSteps.includes(step.stepNo)
-                  ? 'bg-emerald-100 text-emerald-700'
-                  : 'bg-gray-100 text-muted'
-              "
+            <view
+              class="icon-btn icon-btn--sm"
+              :class="doneSteps.includes(step.stepNo) ? 'icon-btn--success' : 'icon-btn--muted'"
               @click="toggleStepDone(step.stepNo)"
             >
-              {{ doneSteps.includes(step.stepNo) ? '✓' : '完成' }}
-            </text>
+              <AppIcon
+                name="check"
+                :size="18"
+                :color="doneSteps.includes(step.stepNo) ? '#047857' : '#8a827c'"
+                :stroke-width="2.4"
+              />
+            </view>
           </view>
         </view>
       </view>
 
-      <!-- 模式 B：左右滑动单卡组 -->
+      <!-- 模式 B：大字滑动单卡 -->
       <view v-else>
-        <scroll-view scroll-x class="whitespace-nowrap mb-2">
-          <view class="inline-flex items-center px-1 py-0.5">
+        <scroll-view scroll-x class="whitespace-nowrap mb-3">
+          <view class="inline-flex items-center px-1 py-1 gap-1.5">
             <template v-for="(step, idx) in recipe.steps" :key="step.stepNo">
               <view
-                class="px-2 py-0.5 rounded-full text-xs font-bold"
+                class="w-8 h-8 rounded-full text-sm font-bold flex items-center justify-center"
                 :class="
                   currentIdx === idx
                     ? 'bg-brand text-white'
@@ -253,30 +263,30 @@ function finishCooking() {
               >
                 {{ step.stepNo }}
               </view>
-              <text
+              <AppIcon
                 v-if="idx < recipe.steps.length - 1"
-                class="mx-1 text-brand font-bold text-xs"
-              >
-                →
-              </text>
+                name="arrow-right"
+                :size="14"
+                color="#e06d3b"
+              />
             </template>
           </view>
         </scroll-view>
 
         <swiper
-          class="h-56"
+          class="h-64"
           :current="currentIdx"
           previous-margin="10px"
           next-margin="10px"
           @change="onSwiperChange"
         >
           <swiper-item v-for="step in recipe.steps" :key="step.stepNo" class="px-1">
-            <view class="bg-white rounded-2xl p-4 shadow-sm h-full flex flex-col justify-between border border-gray-100">
+            <view class="bg-white rounded-2xl p-5 shadow-sm h-full flex flex-col justify-between border border-gray-100">
               <view>
-                <view class="text-xs font-bold text-brand mb-1.5">
-                  步骤 {{ step.stepNo }} / {{ recipe.steps.length }}
+                <view class="text-sm font-bold text-brand mb-2.5">
+                  #{{ step.stepNo }} / {{ recipe.steps.length }}
                 </view>
-                <view class="text-lg font-bold text-ink leading-relaxed">
+                <view class="text-xl font-bold text-ink leading-relaxed">
                   <template v-for="seg in getSegments(step)" :key="seg.key">
                     <text v-if="seg.type === 'text'">{{ seg.content }}</text>
                     <text
@@ -307,13 +317,14 @@ function finishCooking() {
       </view>
     </view>
 
-    <!-- 底部紧凑完成按钮 -->
-    <view class="mt-4">
+    <!-- 底部完成大按钮 -->
+    <view class="mt-6">
       <view
-        class="w-full py-2.5 rounded-xl text-center font-bold text-sm bg-emerald-600 text-white shadow"
+        class="w-full py-3.5 rounded-2xl font-bold text-base bg-emerald-600 text-white shadow flex items-center justify-center gap-2"
         @click="finishCooking"
       >
-        完成出锅
+        <AppIcon name="check" :size="20" color="#ffffff" :stroke-width="2.5" />
+        <text>出锅</text>
       </view>
     </view>
   </view>
@@ -321,26 +332,26 @@ function finishCooking() {
 
 <style scoped>
 .step-card {
-  padding: 11px 12px 10px 12px;
+  padding: 15px 16px;
 }
 
 .step-row {
-  gap: 10px;
+  gap: 12px;
 }
 
 .step-num {
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   margin-top: 2px;
 }
 
 .time-chip {
   display: inline-block;
-  margin: 0 3px;
-  padding: 1px 8px;
+  margin: 0 4px;
+  padding: 2px 10px;
   border-radius: 9999px;
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 15px;
+  line-height: 1.5;
   font-weight: 700;
   color: #e06d3b;
   background-color: #fff3ec;
@@ -356,6 +367,6 @@ function finishCooking() {
 .time-chip.is-paused {
   color: #92400e;
   background-color: #fef3c7;
-  border-color: #fcd34d;
+  border: 1px solid #fcd34d;
 }
 </style>
