@@ -5,6 +5,24 @@ import { useKitchenStore } from '@/stores/kitchen'
 import { useTimerStore } from '@/stores/timer'
 
 onLaunch(async (launchOpts) => {
+  // #ifdef MP-WEIXIN
+  if (typeof uni !== 'undefined' && typeof uni.getUpdateManager === 'function') {
+    const updateManager = uni.getUpdateManager()
+    updateManager.onUpdateReady(() => {
+      uni.showModal({
+        title: '发现新版本',
+        content: '新版本已准备就绪，是否立即重启更新？',
+        confirmText: '立即更新',
+        success: (res) => {
+          if (res.confirm) {
+            updateManager.applyUpdate()
+          }
+        },
+      })
+    })
+  }
+  // #endif
+
   const authStore = useAuthStore()
   const kitchenStore = useKitchenStore()
   const timerStore = useTimerStore()
