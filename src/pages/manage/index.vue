@@ -5,7 +5,6 @@ import { deviceAdapter } from '@/adapters/device'
 import { repository } from '@/adapters/repository'
 import AppIcon from '@/components/AppIcon.vue'
 import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
-import { QUICK_BOTTLE_CONDIMENTS } from '@/core/dict/ingredients'
 import {
   buildFullBackupJson,
   formatRecipesToMarkdown,
@@ -28,7 +27,6 @@ const showGuestBindBox = ref(false)
 const showPasscodeEdit = ref(false)
 const newPasscodeInput = ref('')
 
-const stapleInput = ref('')
 const tabooPersonInput = ref('')
 const tabooReasonInput = ref('')
 
@@ -53,10 +51,6 @@ const privateRecipesCount = computed(
 
 const demoRecipesCount = computed(
   () => recipeStore.recipes.filter(r => r.isPublicDemo).length,
-)
-
-const suggestedStaplePicks = computed(() =>
-  QUICK_BOTTLE_CONDIMENTS.filter(c => !kitchenStore.pantryStaples.includes(c)).slice(0, 8),
 )
 
 const exportTargetList = computed(() => {
@@ -122,34 +116,6 @@ function goTagManage() {
 async function handleToggleHideDemos() {
   const next = !recipeStore.hideDemoRecipes
   await recipeStore.setHideDemoRecipes(next)
-}
-
-async function handleAddStaple(name?: string) {
-  const raw = name ?? stapleInput.value
-  if (!raw.trim()) return
-  const res = await kitchenStore.addPantryStaple(raw)
-  if (!name) stapleInput.value = ''
-  if (res.ok) {
-    uni.showToast({ title: `已加入「${res.standardName}」`, icon: 'none' })
-  }
-}
-
-async function handleRemoveStaple(name: string) {
-  await kitchenStore.removePantryStaple(name)
-  uni.showToast({ title: `已移出「${name}」`, icon: 'none' })
-}
-
-function confirmResetStaples() {
-  uni.showModal({
-    title: '恢复默认常备底料',
-    content: '恢复为初始家常油盐葱姜蒜列表吗？',
-    success: async (res) => {
-      if (res.confirm) {
-        await kitchenStore.resetDefaultPantryStaples()
-        uni.showToast({ title: '已恢复默认', icon: 'success' })
-      }
-    },
-  })
 }
 
 function selectTabooPerson(person: string) {
@@ -266,7 +232,7 @@ function confirmReplaceImport() {
         <view class="flex items-center gap-2.5 min-w-0">
           <AppIcon name="cloud" :size="22" :color="isCloudOnline ? '#059669' : '#7a736e'" />
           <text class="text-base font-bold text-ink">主理人</text>
-          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.9</text>
+          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.10</text>
         </view>
 
         <view class="flex items-center gap-2 shrink-0">
@@ -334,7 +300,7 @@ function confirmReplaceImport() {
         <view class="flex items-center gap-2.5 min-w-0">
           <AppIcon name="cloud" :size="20" color="#7a736e" />
           <text class="text-base font-bold text-ink">本机离线模式</text>
-          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.9</text>
+          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.10</text>
         </view>
         <view class="icon-btn icon-btn--sm icon-btn--soft">
           <AppIcon name="key" :size="17" color="#e06d3b" />
@@ -388,57 +354,7 @@ function confirmReplaceImport() {
       </view>
     </view>
 
-    <!-- 卡片 3：常备底料库 -->
-    <view class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 flex flex-col gap-3.5">
-      <view class="flex items-center justify-between gap-2">
-        <text class="text-base font-bold text-ink">
-          常备底料（{{ kitchenStore.pantryStaples.length }}）
-        </text>
-        <view class="icon-btn icon-btn--sm icon-btn--muted" @click="confirmResetStaples">
-          <AppIcon name="refresh" :size="16" color="#7a736e" />
-        </view>
-      </view>
-
-      <view class="flex flex-wrap gap-2">
-        <view
-          v-for="s in kitchenStore.pantryStaples"
-          :key="s"
-          class="inline-flex items-center gap-1.5 text-sm bg-gray-100 text-ink px-3 py-1 rounded-full font-medium"
-          @click="handleRemoveStaple(s)"
-        >
-          <text>{{ s }}</text>
-          <AppIcon name="close" :size="14" color="#7a736e" />
-        </view>
-      </view>
-
-      <view v-if="suggestedStaplePicks.length > 0" class="flex items-center gap-2 flex-wrap">
-        <text
-          v-for="pick in suggestedStaplePicks"
-          :key="pick"
-          class="px-3 py-1 rounded-full text-sm bg-brandLight text-brand font-medium"
-          @click="handleAddStaple(pick)"
-        >
-          + {{ pick }}
-        </text>
-      </view>
-
-      <view class="flex items-center gap-2.5">
-        <input
-          v-model="stapleInput"
-          placeholder="新增常备调料（如：花椒、豆瓣酱）"
-          class="flex-1 min-w-0 bg-gray-50 rounded-2xl px-3.5 text-base border border-gray-200 h-11"
-          @confirm="handleAddStaple()"
-        />
-        <view
-          class="icon-btn icon-btn--lg icon-btn--brand"
-          @click="handleAddStaple()"
-        >
-          <AppIcon name="plus" :size="22" color="#ffffff" :stroke-width="2.4" />
-        </view>
-      </view>
-    </view>
-
-    <!-- 卡片 4：饮食忌口档案（按人名分组展示 + 人名与具体忌口分离填写） -->
+    <!-- 卡片 3：饮食忌口档案（按人名分组展示 + 人名与具体忌口分离填写） -->
     <view class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 flex flex-col gap-3.5">
       <view class="flex items-center justify-between gap-2">
         <view class="flex items-center gap-2">

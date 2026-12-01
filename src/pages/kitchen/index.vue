@@ -23,7 +23,6 @@ const ZONES: StorageZone[] = ['冷藏', '冷冻', '常温']
 const activeTab = ref<'shopping' | 'fridge'>('shopping')
 
 const manualShopInput = ref('')
-const showStaples = ref(false)
 const editingShopId = ref('')
 const shopEditDraft = reactive({
   standardName: '',
@@ -212,11 +211,6 @@ async function saveShopItemEdit(id: string) {
     category: shopEditDraft.category,
   })
   editingShopId.value = ''
-}
-
-async function handlePromoteStaple(item: ShoppingItem) {
-  await kitchenStore.promoteStapleToBuy(item.id)
-  uni.showToast({ title: `已移入待买：${item.standardName}`, icon: 'none' })
 }
 
 async function handleClearChecked() {
@@ -599,7 +593,7 @@ function goEventsTab() {
 
       <!-- 空状态 -->
       <view
-        v-if="kitchenStore.activeShoppingItems.length === 0 && kitchenStore.stapleShoppingItems.length === 0"
+        v-if="kitchenStore.activeShoppingItems.length === 0"
         class="bg-white rounded-2xl p-8 text-center text-sm text-muted shadow-sm border border-gray-100 flex flex-col items-center gap-3.5"
       >
         <text>采购清单是空的，可随手添项或从饭局汇总</text>
@@ -750,48 +744,8 @@ function goEventsTab() {
                     <AppIcon name="sliders" :size="15" color="#e06d3b" />
                   </view>
                 </view>
-                <view
-                  v-if="kitchenStore.pantryStaples.includes(item.standardName)"
-                  class="icon-btn icon-btn--sm icon-btn--muted"
-                  @click="kitchenStore.demoteToStaple(item.id)"
-                >
-                  <AppIcon name="archive" :size="16" color="#7a736e" />
-                </view>
               </view>
             </view>
-          </view>
-        </view>
-      </view>
-
-      <!-- 底部默认折叠的常备底料核对区 -->
-      <view
-        v-if="kitchenStore.stapleShoppingItems.length > 0"
-        class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100"
-      >
-        <view
-          class="flex items-center justify-between"
-          @click="showStaples = !showStaples"
-        >
-          <text class="text-sm font-semibold text-muted">
-            🧂 常备底料（{{ kitchenStore.stapleShoppingItems.length }}）
-          </text>
-          <AppIcon
-            :name="showStaples ? 'chevron-up' : 'chevron-down'"
-            :size="18"
-            color="#e06d3b"
-          />
-        </view>
-
-        <view v-if="showStaples" class="flex flex-wrap gap-2 mt-3 pt-3 border-t border-gray-100">
-          <view
-            v-for="st in kitchenStore.stapleShoppingItems"
-            :key="st.id"
-            class="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-sm"
-            @click="handlePromoteStaple(st)"
-          >
-            <text class="text-ink font-medium">{{ st.standardName }}</text>
-            <text class="text-muted">{{ st.displayAmount }}</text>
-            <AppIcon name="plus" :size="15" color="#e06d3b" :stroke-width="2.4" />
           </view>
         </view>
       </view>

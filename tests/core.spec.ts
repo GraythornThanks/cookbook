@@ -281,16 +281,10 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     await kitchen.addManualShoppingItem('餐巾纸 2包')
     await kitchen.addManualShoppingItem('快乐水 2瓶')
 
-    // 重新从饭局汇总清单时，随手添项不会丢失
+    // 重新从饭局汇总清单时，随手添项不会丢失，菜谱内所有用料也直接按分区展示不再被折叠隐藏
     await kitchen.rebuildShoppingFromEvent()
     expect(kitchen.activeShoppingItems.some(i => i.standardName === '餐巾纸')).toBe(true)
     expect(kitchen.activeShoppingItems.some(i => i.standardName === '快乐水')).toBe(true)
-
-    // 常备调料默认折叠在 stapleShoppingItems，点击补货可移入待买区且再次汇总不退回
-    const oysterStaple = kitchen.stapleShoppingItems.find(i => i.standardName === '蚝油')
-    expect(oysterStaple).toBeTruthy()
-    await kitchen.promoteStapleToBuy(oysterStaple!.id)
-    await kitchen.rebuildShoppingFromEvent()
     expect(kitchen.activeShoppingItems.some(i => i.standardName === '蚝油')).toBe(true)
 
     // 勾选「餐巾纸」与「牛腩」执行一键入库：牛腩进入冷冻室，餐巾纸自动略过不污染冰箱

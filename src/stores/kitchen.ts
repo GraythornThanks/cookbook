@@ -101,7 +101,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
   })
 
   const fridgeMatches = computed(() =>
-    matchRecipesByFridge(recipeStore.browseableRecipes, fridgeItems.value, pantryStaples.value),
+    matchRecipesByFridge(recipeStore.browseableRecipes, fridgeItems.value, []),
   )
 
   const fridgeNameSet = computed(
@@ -117,15 +117,10 @@ export const useKitchenStore = defineStore('kitchen', () => {
     }).filter(g => g.items.length > 0)
   })
 
-  // 待买超市分区（不含默认折叠的常备底料）
-  const activeShoppingItems = computed(() =>
-    shoppingItems.value.filter(i => !i.isStaple),
-  )
+  // 待买超市分区清单（已取消常备底料自动折叠，全部直接按区域归组展示）
+  const activeShoppingItems = computed(() => shoppingItems.value)
 
-  // 默认折叠在底部的常备底料核对项
-  const stapleShoppingItems = computed(() =>
-    shoppingItems.value.filter(i => i.isStaple),
-  )
+  const stapleShoppingItems = computed<ShoppingItem[]>(() => [])
 
   const groupedShopping = computed(() => {
     const groups = new Map<AisleCategory, ShoppingItem[]>()
@@ -687,16 +682,14 @@ export const useKitchenStore = defineStore('kitchen', () => {
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x))
 
-    const aggregated = aggregateShoppingList(plans, pantryStaples.value, fridgeItems.value).map(
+    const aggregated = aggregateShoppingList(plans, [], fridgeItems.value).map(
       (item) => {
         const old = prevByName.get(item.standardName)
         if (!old) return item
-        const promotedFromStaple = Boolean(old.isManual && !old.isStaple)
         return {
           ...item,
           checked: old.checked,
-          isStaple: promotedFromStaple ? false : item.isStaple,
-          isManual: promotedFromStaple || item.isManual,
+          isManual: old.isManual || item.isManual,
         }
       },
     )
@@ -885,7 +878,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
 
   async function clearCheckedShoppingItems(): Promise<number> {
     const before = shoppingItems.value.length
-    shoppingItems.value = shoppingItems.value.filter(i => !i.checked || i.isStaple)
+    shoppingItems.value = shoppingItems.value.filter(i => !i.checked)
     const removed = before - shoppingItems.value.length
     if (removed > 0) {
       await repository.saveShoppingList(shoppingItems.value)
@@ -922,7 +915,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
     stockedCount: number
     skippedMiscCount: number
   }> {
-    const checkedActive = shoppingItems.value.filter(i => i.checked && !i.isStaple)
+    const checkedActive = shoppingItems.value.filter(i => i.checked)
     if (checkedActive.length === 0) {
       return { stockedCount: 0, skippedMiscCount: 0 }
     }
@@ -962,7 +955,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
       stockedCount += 1
     }
 
-    shoppingItems.value = shoppingItems.value.filter(i => !i.checked || i.isStaple)
+    shoppingItems.value = shoppingItems.value.filter(i => !i.checked)
     await Promise.all([
       repository.saveFridgeItems(fridgeItems.value),
       repository.saveShoppingList(shoppingItems.value),
