@@ -544,6 +544,7 @@ async function handleAction(payload, headerUid, headerSessionToken) {
       pantryStaples: role === 'owner' ? state.pantryStaples || null : null,
       quickMiscItems: role === 'owner' ? state.quickMiscItems || null : null,
       aisleCategories: role === 'owner' ? state.aisleCategories || null : null,
+      ingredientZoneMap: role === 'owner' ? state.ingredientZoneMap || null : null,
       hideDemoRecipes: Boolean(state.hideDemoRecipes),
       tags: state.tags || [],
       recipes: allRecipes,
@@ -652,6 +653,9 @@ async function handleAction(payload, headerUid, headerSessionToken) {
       ...(Array.isArray(payload.tags) ? payload.tags : []),
       ...(Array.isArray(payload.quickMiscItems) ? payload.quickMiscItems : []),
       ...(Array.isArray(payload.aisleCategories) ? payload.aisleCategories : []),
+      ...(payload.ingredientZoneMap && typeof payload.ingredientZoneMap === 'object'
+        ? [...Object.keys(payload.ingredientZoneMap), ...Object.values(payload.ingredientZoneMap)]
+        : []),
     ].join(' ')
     if (sample) {
       const sec = await checkWechatContentSafety(sample, wxOpenid)
@@ -666,6 +670,9 @@ async function handleAction(payload, headerUid, headerSessionToken) {
       if (Array.isArray(payload.pantryStaples)) state.pantryStaples = payload.pantryStaples
       if (Array.isArray(payload.quickMiscItems)) state.quickMiscItems = payload.quickMiscItems
       if (Array.isArray(payload.aisleCategories)) state.aisleCategories = payload.aisleCategories
+      if (payload.ingredientZoneMap && typeof payload.ingredientZoneMap === 'object' && !Array.isArray(payload.ingredientZoneMap)) {
+        state.ingredientZoneMap = payload.ingredientZoneMap
+      }
       if (typeof payload.hideDemoRecipes === 'boolean') {
         state.hideDemoRecipes = payload.hideDemoRecipes
       }

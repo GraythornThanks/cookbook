@@ -19,6 +19,7 @@ export const STORAGE_KEYS = {
   PANTRY_STAPLES: 'cookbook_pantry_staples_v1',
   QUICK_MISC: 'cookbook_quick_misc_v1',
   AISLES: 'cookbook_aisles_v1',
+  INGREDIENT_ZONES: 'cookbook_ingredient_zones_v1',
   HIDE_DEMOS: 'cookbook_hide_demos_v1',
   INVITE_TOKEN: 'cookbook_invite_token_v1',
   OWNER_CLAIM_CODE: 'cookbook_owner_claim_code_v1',
@@ -39,6 +40,7 @@ export const GUEST_STORAGE_KEYS = {
   PANTRY_STAPLES: 'cookbook_guest_staples_v2',
   QUICK_MISC: 'cookbook_guest_quick_misc_v1',
   AISLES: 'cookbook_guest_aisles_v1',
+  INGREDIENT_ZONES: 'cookbook_guest_ingredient_zones_v1',
 } as const
 
 export const DEFAULT_FRIEND_TABOOS: string[] = []
@@ -129,6 +131,8 @@ export interface KitchenRepository {
   saveQuickMiscItems(items: string[]): Promise<void>
   listAisleCategories(): Promise<string[]>
   saveAisleCategories(categories: string[]): Promise<void>
+  listIngredientZoneMap(): Promise<Record<string, string>>
+  saveIngredientZoneMap(zoneMap: Record<string, string>): Promise<void>
   getHideDemoRecipes(): Promise<boolean>
   saveHideDemoRecipes(hide: boolean): Promise<void>
   listTags(): Promise<string[]>
@@ -501,6 +505,26 @@ class HybridKitchenRepository implements KitchenRepository {
     await this.callKitchenSync({ action: 'pushSpaceMeta', aisleCategories: categories })
   }
 
+  async listIngredientZoneMap(): Promise<Record<string, string>> {
+    const key = this.isGuestSandbox()
+      ? GUEST_STORAGE_KEYS.INGREDIENT_ZONES
+      : STORAGE_KEYS.INGREDIENT_ZONES
+    const stored = readLocal<Record<string, string> | null>(key, null)
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) {
+      return {}
+    }
+    return stored
+  }
+
+  async saveIngredientZoneMap(zoneMap: Record<string, string>): Promise<void> {
+    if (this.isGuestSandbox()) {
+      writeLocal(GUEST_STORAGE_KEYS.INGREDIENT_ZONES, zoneMap)
+      return
+    }
+    writeLocal(STORAGE_KEYS.INGREDIENT_ZONES, zoneMap)
+    await this.callKitchenSync({ action: 'pushSpaceMeta', ingredientZoneMap: zoneMap })
+  }
+
   async getHideDemoRecipes(): Promise<boolean> {
     return Boolean(readLocal<boolean>(STORAGE_KEYS.HIDE_DEMOS, false))
   }
@@ -550,6 +574,13 @@ class HybridKitchenRepository implements KitchenRepository {
       }
       if (Array.isArray(cloudPull.aisleCategories) && cloudPull.aisleCategories.length > 0) {
         writeLocal(STORAGE_KEYS.AISLES, cloudPull.aisleCategories)
+      }
+      if (
+        cloudPull.ingredientZoneMap
+        && typeof cloudPull.ingredientZoneMap === 'object'
+        && !Array.isArray(cloudPull.ingredientZoneMap)
+      ) {
+        writeLocal(STORAGE_KEYS.INGREDIENT_ZONES, cloudPull.ingredientZoneMap)
       }
       if (typeof cloudPull.hideDemoRecipes === 'boolean') {
         writeLocal(STORAGE_KEYS.HIDE_DEMOS, cloudPull.hideDemoRecipes)

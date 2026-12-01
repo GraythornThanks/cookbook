@@ -501,6 +501,13 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     expect(await kitchen.clearAllShoppingItems()).toBe(2)
     expect(kitchen.activeShoppingItems).toHaveLength(0)
 
+    // 自定义食材放入指定区域（永久记忆并在后续添项与饭局汇总中自动生效）
+    await kitchen.addAisleCategory('烘焙主食区')
+    await kitchen.setIngredientZone('年糕', '烘焙主食区')
+    const riceCake = await kitchen.addManualShoppingItem('年糕 2包')
+    expect(riceCake?.category).toBe('烘焙主食区')
+    expect(kitchen.getBoundIngredientsByZone('烘焙主食区')).toContain('年糕')
+
     // 3. 人名与具体忌口分离录入与按人归组
     await auth.addPersonTaboos('小帅', '香菜 葱')
     await auth.addPersonTaboos('小美', '葱、姜')

@@ -47,6 +47,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
   const pantryStaples = ref<string[]>([...DEFAULT_PANTRY_STAPLES])
   const quickMiscItems = ref<string[]>([...QUICK_SHOPPING_MISC])
   const aisleCategories = ref<string[]>([...AISLE_ORDER])
+  const ingredientZoneMap = ref<Record<string, AisleCategory>>({})
   const dinerNickname = ref<string>('')
   const initialized = ref(false)
 
@@ -186,6 +187,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
       latestStaples,
       latestQuickMisc,
       latestAisles,
+      latestZoneMap,
       latestHideDemos,
     ] = await Promise.all([
       repository.listEvents(),
@@ -194,6 +196,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
       repository.listPantryStaples(),
       repository.listQuickMiscItems(),
       repository.listAisleCategories(),
+      repository.listIngredientZoneMap(),
       repository.getHideDemoRecipes(),
     ])
     events.value = latestEvents
@@ -202,6 +205,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
     pantryStaples.value = latestStaples
     quickMiscItems.value = latestQuickMisc
     aisleCategories.value = latestAisles
+    ingredientZoneMap.value = latestZoneMap
     recipeStore.hideDemoRecipes = latestHideDemos
     if (!events.value.some(evt => evt.id === activeEventId.value)) {
       activeEventId.value = ongoingEvents.value[0]?.id || events.value[0]?.id || ''
@@ -218,6 +222,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
       loadedStaples,
       loadedQuickMisc,
       loadedAisles,
+      loadedZoneMap,
     ] = await Promise.all([
       repository.listEvents(),
       repository.getActiveEventId(),
@@ -226,6 +231,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
       repository.listPantryStaples(),
       repository.listQuickMiscItems(),
       repository.listAisleCategories(),
+      repository.listIngredientZoneMap(),
     ])
     events.value = loadedEvents
     activeEventId.value =
@@ -237,6 +243,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
     pantryStaples.value = loadedStaples
     quickMiscItems.value = loadedQuickMisc
     aisleCategories.value = loadedAisles
+    ingredientZoneMap.value = loadedZoneMap
     dinerNickname.value = repository.getDinerNickname()
     initialized.value = true
     syncOrderTabBadge()
@@ -654,6 +661,25 @@ export const useKitchenStore = defineStore('kitchen', () => {
 
   // ==================== Tab 3: 智能买菜清单 ====================
 
+  function resolveIngredientZone(rawName: string, fallback: AisleCategory): AisleCategory {
+    const clean = rawName.trim()
+    const map = ingredientZoneMap.value
+    const exact = map[clean]
+    if (exact && aisleCategories.value.includes(exact)) {
+      return exact
+    }
+    // 支持按最长自定义关键词匹配（如绑定「丸子 → 冷冻区」，则「牛肉丸子」也自动进入该区）
+    const customKeys = Object.keys(map).sort((a, b) => b.length - a.length)
+    for (const k of customKeys) {
+      if (k && clean.includes(k) && aisleCategories.value.includes(map[k])) {
+        return map[k]
+      }
+    }
+    return aisleCategories.value.includes(fallback)
+      ? fallback
+      : (aisleCategories.value[aisleCategories.value.length - 1] || fallback)
+  }
+
   async function rebuildShoppingFromEvent(eventId?: string): Promise<void> {
     await ensureInitialized()
     const target = eventId
@@ -684,10 +710,14 @@ export const useKitchenStore = defineStore('kitchen', () => {
 
     const aggregated = aggregateShoppingList(plans, [], fridgeItems.value).map(
       (item) => {
+        const customCat = resolveIngredientZone(item.standardName, item.category)
         const old = prevByName.get(item.standardName)
-        if (!old) return item
+        if (!old) {
+          return { ...item, category: customCat }
+        }
         return {
           ...item,
+          category: resolveIngredientZone(item.standardName, old.category || item.category),
           checked: old.checked,
           isManual: old.isManual || item.isManual,
         }
@@ -721,10 +751,18 @@ export const useKitchenStore = defineStore('kitchen', () => {
     const standardName = miscInfo.nonStockable
       ? namePart
       : (miscInfo.category === '酒水零食其他' ? miscInfo.standardName : (parsedLine?.standardName || miscInfo.standardName))
-    const rawCategory = categoryOverride || miscInfo.category
-    const category = aisleCategories.value.includes(rawCategory)
-      ? rawCategory
-      : (aisleCategories.value[aisleCategories.value.length - 1] || rawCategory)
+    if (categoryOverride && aisleCategories.value.includes(categoryOverride)) {
+      ingredientZoneMap.value = {
+        ...ingredientZoneMap.value,
+        [standardName]: categoryOverride,
+      }
+      void repository.saveIngredientZoneMap(ingredientZoneMap.value)
+    }
+    const category = categoryOverride
+      ? (aisleCategories.value.includes(categoryOverride)
+          ? categoryOverride
+          : (aisleCategories.value[aisleCategories.value.length - 1] || categoryOverride))
+      : resolveIngredientZone(standardName, miscInfo.category)
     const nonStockable = miscInfo.nonStockable || isNonStockableMisc(standardName)
 
     const totalAmount = parsedLine?.amount ?? null
@@ -825,6 +863,17 @@ export const useKitchenStore = defineStore('kitchen', () => {
     }
     if (patch.category) {
       target.category = patch.category
+      // 修改某项食材所属区域时，自动记住该食材与区域的归属映射，后续汇总与添项自动生效
+      ingredientZoneMap.value = {
+        ...ingredientZoneMap.value,
+        [target.standardName]: patch.category,
+      }
+      await Promise.all([
+        repository.saveShoppingList(shoppingItems.value),
+        repository.saveIngredientZoneMap(ingredientZoneMap.value),
+      ])
+      target.isManual = true
+      return
     }
     target.isManual = true
     await repository.saveShoppingList(shoppingItems.value)
@@ -1162,9 +1211,22 @@ export const useKitchenStore = defineStore('kitchen', () => {
       }
     }
 
+    let zoneMapChanged = false
+    const nextZoneMap = { ...ingredientZoneMap.value }
+    for (const [ing, cat] of Object.entries(nextZoneMap)) {
+      if (cat === oldName) {
+        nextZoneMap[ing] = next
+        zoneMapChanged = true
+      }
+    }
+    if (zoneMapChanged) {
+      ingredientZoneMap.value = nextZoneMap
+    }
+
     await Promise.all([
       repository.saveAisleCategories(aisleCategories.value),
       ...(shopChanged ? [repository.saveShoppingList(shoppingItems.value)] : []),
+      ...(zoneMapChanged ? [repository.saveIngredientZoneMap(ingredientZoneMap.value)] : []),
     ])
     return true
   }
@@ -1181,11 +1243,66 @@ export const useKitchenStore = defineStore('kitchen', () => {
         shopChanged = true
       }
     }
+
+    let zoneMapChanged = false
+    const nextZoneMap = { ...ingredientZoneMap.value }
+    for (const [ing, cat] of Object.entries(nextZoneMap)) {
+      if (cat === targetName) {
+        delete nextZoneMap[ing]
+        zoneMapChanged = true
+      }
+    }
+    if (zoneMapChanged) {
+      ingredientZoneMap.value = nextZoneMap
+    }
+
     await Promise.all([
       repository.saveAisleCategories(aisleCategories.value),
       ...(shopChanged ? [repository.saveShoppingList(shoppingItems.value)] : []),
+      ...(zoneMapChanged ? [repository.saveIngredientZoneMap(ingredientZoneMap.value)] : []),
     ])
     return true
+  }
+
+  async function setIngredientZone(rawName: string, category: AisleCategory): Promise<boolean> {
+    await ensureInitialized()
+    const clean = rawName.trim()
+    if (!clean || !aisleCategories.value.includes(category)) return false
+
+    ingredientZoneMap.value = {
+      ...ingredientZoneMap.value,
+      [clean]: category,
+    }
+
+    let shopChanged = false
+    for (const item of shoppingItems.value) {
+      if (item.standardName === clean || item.standardName.includes(clean)) {
+        item.category = category
+        shopChanged = true
+      }
+    }
+
+    await Promise.all([
+      repository.saveIngredientZoneMap(ingredientZoneMap.value),
+      ...(shopChanged ? [repository.saveShoppingList(shoppingItems.value)] : []),
+    ])
+    return true
+  }
+
+  async function removeIngredientZone(rawName: string): Promise<void> {
+    await ensureInitialized()
+    const clean = rawName.trim()
+    if (!clean || !(clean in ingredientZoneMap.value)) return
+    const nextMap = { ...ingredientZoneMap.value }
+    delete nextMap[clean]
+    ingredientZoneMap.value = nextMap
+    await repository.saveIngredientZoneMap(ingredientZoneMap.value)
+  }
+
+  function getBoundIngredientsByZone(category: AisleCategory): string[] {
+    return Object.entries(ingredientZoneMap.value)
+      .filter(([, cat]) => cat === category)
+      .map(([ing]) => ing)
   }
 
   function swapAisleCategory(fromIdx: number, toIdx: number): void {
@@ -1232,6 +1349,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
     pantryStaples,
     quickMiscItems,
     aisleCategories,
+    ingredientZoneMap,
     fridgeMatches,
     groupedShopping,
     ensureInitialized,
@@ -1286,6 +1404,9 @@ export const useKitchenStore = defineStore('kitchen', () => {
     addAisleCategory,
     renameAisleCategory,
     removeAisleCategory,
+    setIngredientZone,
+    removeIngredientZone,
+    getBoundIngredientsByZone,
     swapAisleCategory,
     persistAisleCategories,
     resetDefaultAisleCategories,

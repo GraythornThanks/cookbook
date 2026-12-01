@@ -23,6 +23,7 @@ const ZONES: StorageZone[] = ['冷藏', '冷冻', '常温']
 const activeTab = ref<'shopping' | 'fridge'>('shopping')
 
 const manualShopInput = ref('')
+const manualShopZone = ref<string>('')
 const editingShopId = ref('')
 const shopEditDraft = reactive({
   standardName: '',
@@ -36,11 +37,13 @@ const newQuickMiscInput = ref('')
 const renamingQuickMisc = ref('')
 const renameQuickMiscDraft = ref('')
 
-// 购物区域（蔬果区等）自定义管理状态
+// 购物区域（蔬果区等）自定义管理状态与食材归区绑定
 const showAisleManager = ref(false)
 const newAisleInput = ref('')
 const renamingAisle = ref('')
 const renameAisleDraft = ref('')
+const bindIngInput = ref('')
+const bindZoneSelect = ref('')
 
 const aisleSort = useDragSort({
   selector: '.aisle-drag-item',
@@ -99,8 +102,10 @@ function isQuickChipInFridge(rawName: string): boolean {
 
 async function submitManualShopItem() {
   if (!manualShopInput.value.trim()) return
-  const added = await kitchenStore.addManualShoppingItem(manualShopInput.value)
+  const chosenZone = manualShopZone.value || undefined
+  const added = await kitchenStore.addManualShoppingItem(manualShopInput.value, chosenZone)
   manualShopInput.value = ''
+  manualShopZone.value = ''
   if (added) {
     uni.showToast({ title: `已加入「${added.category}」`, icon: 'none' })
   }
@@ -193,6 +198,37 @@ function confirmResetAisles() {
       }
     },
   })
+}
+
+function openAisleManager() {
+  showAisleManager.value = !showAisleManager.value
+  if (showAisleManager.value && !bindZoneSelect.value) {
+    bindZoneSelect.value = kitchenStore.aisleCategories[0] || '蔬果区'
+  }
+}
+
+async function handleBindIngredientZone() {
+  const ing = bindIngInput.value.trim()
+  const zone = bindZoneSelect.value || kitchenStore.aisleCategories[0]
+  if (!ing || !zone) {
+    uni.showToast({ title: '请填写食材名称', icon: 'none' })
+    return
+  }
+  const ok = await kitchenStore.setIngredientZone(ing, zone)
+  if (ok) {
+    bindIngInput.value = ''
+    uni.showToast({ title: `已固定「${ing} → ${zone}」`, icon: 'none' })
+  }
+}
+
+async function selectItemCategoryImmediately(item: ShoppingItem, cat: AisleCategory) {
+  shopEditDraft.category = cat
+  await kitchenStore.updateShoppingItem(item.id, {
+    standardName: shopEditDraft.standardName,
+    category: cat,
+  })
+  editingShopId.value = ''
+  uni.showToast({ title: `已归入「${cat}」（后续自动生效）`, icon: 'none' })
 }
 
 function toggleEditShopItem(item: ShoppingItem) {
@@ -407,6 +443,26 @@ function goEventsTab() {
           </view>
         </view>
 
+        <!-- 输入随手添项时自动浮现目标区域快选胶囊（默认自动识别，也可直接指定并记住所属区域） -->
+        <view v-if="manualShopInput.trim()" class="flex items-center gap-1.5 flex-wrap">
+          <text
+            class="px-2.5 py-1 rounded-full text-xs font-semibold"
+            :class="!manualShopZone ? 'bg-brand text-white' : 'bg-gray-100 text-muted'"
+            @click="manualShopZone = ''"
+          >
+            自动分区
+          </text>
+          <text
+            v-for="cat in kitchenStore.aisleCategories"
+            :key="cat"
+            class="px-2.5 py-1 rounded-full text-xs font-medium"
+            :class="manualShopZone === cat ? 'bg-brand text-white font-semibold' : 'bg-gray-100 text-muted'"
+            @click="manualShopZone = cat"
+          >
+            {{ cat }}
+          </text>
+        </view>
+
         <view class="flex items-center justify-between gap-2">
           <view class="flex items-center gap-2 flex-wrap flex-1">
             <template v-for="misc in kitchenStore.quickMiscItems" :key="misc">
@@ -459,6 +515,17 @@ function goEventsTab() {
                 :name="editingQuickMisc ? 'check' : 'edit'"
                 :size="15"
                 :color="editingQuickMisc ? '#ffffff' : '#7a736e'"
+              />
+            </view>
+            <view
+              class="icon-btn icon-btn--sm"
+              :class="showAisleManager ? 'icon-btn--soft' : 'icon-btn--muted'"
+              @click="openAisleManager"
+            >
+              <AppIcon
+                name="sliders"
+                :size="15"
+                :color="showAisleManager ? '#e06d3b' : '#7a736e'"
               />
             </view>
           </view>
@@ -583,6 +650,54 @@ function goEventsTab() {
                 </view>
               </view>
             </view>
+
+            <!-- 该区域已自定义绑定的专属食材胶囊（点 × 解除自定义回到默认识别） -->
+            <view
+              v-if="kitchenStore.getBoundIngredientsByZone(cat).length > 0"
+              class="flex flex-wrap gap-1.5 mt-2 pt-2 border-t border-gray-200/70"
+            >
+              <view
+                v-for="ing in kitchenStore.getBoundIngredientsByZone(cat)"
+                :key="ing"
+                class="inline-flex items-center gap-1 bg-white border border-gray-200 rounded-full px-2.5 py-0.5 text-xs text-ink"
+                @click="kitchenStore.removeIngredientZone(ing)"
+              >
+                <text>{{ ing }}</text>
+                <AppIcon name="close" :size="12" color="#7a736e" />
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <!-- 自定义食材固定归属哪个区 -->
+        <view class="pt-3 border-t border-gray-100 flex flex-col gap-2.5">
+          <text class="text-sm font-bold text-ink">自定义食材归属区</text>
+          <view class="flex items-center gap-1.5 flex-wrap">
+            <text
+              v-for="cat in kitchenStore.aisleCategories"
+              :key="cat"
+              class="px-2.5 py-1 rounded-full text-xs font-medium"
+              :class="
+                (bindZoneSelect || kitchenStore.aisleCategories[0]) === cat
+                  ? 'bg-brand text-white font-semibold'
+                  : 'bg-gray-100 text-muted'
+              "
+              @click="bindZoneSelect = cat"
+            >
+              {{ cat }}
+            </text>
+          </view>
+          <view class="flex items-center gap-2">
+            <input
+              v-model="bindIngInput"
+              :placeholder="`输入食材固定放入「${bindZoneSelect || kitchenStore.aisleCategories[0] || ''}」（如：年糕、午餐肉）`"
+              class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 text-sm border border-gray-200 h-10"
+              maxlength="18"
+              @confirm="handleBindIngredientZone"
+            />
+            <view class="icon-btn icon-btn--brand shrink-0" @click="handleBindIngredientZone">
+              <AppIcon name="plus" :size="18" color="#ffffff" :stroke-width="2.4" />
+            </view>
           </view>
         </view>
       </view>
@@ -599,7 +714,7 @@ function goEventsTab() {
           <view
             class="icon-btn"
             :class="showAisleManager ? 'icon-btn--soft' : 'icon-btn--ghost'"
-            @click="showAisleManager = !showAisleManager"
+            @click="openAisleManager"
           >
             <AppIcon name="sliders" :size="19" :color="showAisleManager ? '#e06d3b' : '#262322'" />
           </view>
@@ -765,13 +880,13 @@ function goEventsTab() {
                         ? 'bg-brand text-white font-semibold'
                         : 'bg-gray-100 text-muted'
                     "
-                    @click="shopEditDraft.category = cat"
+                    @click="selectItemCategoryImmediately(item, cat)"
                   >
                     {{ cat }}
                   </text>
                   <view
                     class="icon-btn icon-btn--sm icon-btn--soft"
-                    @click="showAisleManager = !showAisleManager"
+                    @click="openAisleManager"
                   >
                     <AppIcon name="sliders" :size="15" color="#e06d3b" />
                   </view>
