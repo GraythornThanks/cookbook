@@ -593,7 +593,7 @@ class HybridKitchenRepository implements KitchenRepository {
       return
     }
     writeLocal(STORAGE_KEYS.RECIPES, list)
-    await this.callKitchenSync({ action: 'pushRecipes', recipes: list })
+    await this.callKitchenSync({ action: 'upsertRecipe', recipe })
   }
 
   async saveAllRecipes(recipes: Recipe[]): Promise<void> {
@@ -602,7 +602,20 @@ class HybridKitchenRepository implements KitchenRepository {
       return
     }
     writeLocal(STORAGE_KEYS.RECIPES, recipes)
-    await this.callKitchenSync({ action: 'pushRecipes', recipes })
+    const nonDemo = recipes.filter(r => !r.isPublicDemo && !r.id.startsWith('demo-'))
+    const CHUNK_SIZE = 25
+    if (nonDemo.length === 0) {
+      await this.callKitchenSync({ action: 'pushRecipes', mode: 'replace', recipes: [] })
+      return
+    }
+    for (let i = 0; i < nonDemo.length; i += CHUNK_SIZE) {
+      const slice = nonDemo.slice(i, i + CHUNK_SIZE)
+      await this.callKitchenSync({
+        action: 'pushRecipes',
+        mode: i === 0 ? 'replace' : 'append',
+        recipes: slice,
+      })
+    }
   }
 
   async deleteRecipe(id: string): Promise<void> {
@@ -613,7 +626,7 @@ class HybridKitchenRepository implements KitchenRepository {
       return
     }
     writeLocal(STORAGE_KEYS.RECIPES, filtered)
-    await this.callKitchenSync({ action: 'pushRecipes', recipes: filtered })
+    await this.callKitchenSync({ action: 'deleteRecipe', recipeId: id })
   }
 
   async listFridgeItems(): Promise<FridgeItem[]> {

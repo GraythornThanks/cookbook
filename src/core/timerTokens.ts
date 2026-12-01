@@ -13,11 +13,33 @@ export type StepSegment =
       seconds: number
     }
 
-const INLINE_TIME_RE = /(\d+(?:\.\d+)?)\s*(小时|分钟|分|秒)/g
+const CN_DIGIT_MAP: Record<string, number> = {
+  一: 1,
+  二: 2,
+  两: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+  十: 10,
+}
 
-export function unitToSeconds(num: number, unit: string): number {
-  if (unit === '小时') return Math.round(num * 3600)
-  if (unit === '分钟' || unit === '分') return Math.round(num * 60)
+const INLINE_TIME_RE =
+  /(\d+(?:\.\d+)?|[一二两三四五六七八九十])\s*(小时|分钟|分半钟?|分(?!熟|之|成)|秒|min|s|h)(?![a-zA-Z])/gi
+
+export function unitToSeconds(rawNum: string | number, rawUnit: string): number {
+  const num =
+    typeof rawNum === 'number'
+      ? rawNum
+      : (CN_DIGIT_MAP[rawNum] ?? Number.parseFloat(rawNum))
+  if (!num || Number.isNaN(num)) return 0
+  const unit = rawUnit.toLowerCase()
+  if (unit === '小时' || unit === 'h') return Math.round(num * 3600)
+  if (unit.startsWith('分半')) return Math.round((num + 0.5) * 60)
+  if (unit === '分钟' || unit === '分' || unit === 'min') return Math.round(num * 60)
   return Math.round(num)
 }
 
@@ -47,9 +69,9 @@ export function buildStepSegments(step: RecipeStep): StepSegment[] {
   let match = INLINE_TIME_RE.exec(text)
   while (match !== null) {
     const fullMatch = match[0]
-    const num = Number.parseFloat(match[1])
+    const rawNum = match[1]
     const unit = match[2]
-    const seconds = unitToSeconds(num, unit)
+    const seconds = unitToSeconds(rawNum, unit)
     const start = match.index
 
     if (start > lastIndex) {

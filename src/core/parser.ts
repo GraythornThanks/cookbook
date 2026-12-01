@@ -13,15 +13,15 @@ const FREE_ING_WITH_NUM_RE = new RegExp(`^([^\\d：:，,()（）]+?)[\\s：:]*(\
 const FREE_ING_SPLIT_RE = /^([^\s：:，,()（）]+)(?:[\s：:]+(.+))?$/
 const STEP_PREFIX_RE = /^(?:第?\s*\d+\s*[步.、:：)\]]|[-•*])\s*/
 const BATCH_HEADER_RE = /^(?:【(.+?)】[：:]?|([^\d\s：:，,]{1,10})[：:])$/
-const TIMER_RE = /(\d+(?:\.\d+)?)\s*(分钟|分|秒|小时)/
+const TIMER_RE = /(\d+(?:\.\d+)?)\s*(小时|分钟|分(?!熟|之|成)|秒|min|s|h)(?![a-zA-Z])/i
 
 export function extractTimerSeconds(text: string): number | undefined {
   const match = text.match(TIMER_RE)
   if (!match) return undefined
   const num = Number.parseFloat(match[1])
-  const unit = match[2]
-  if (unit === '小时') return Math.round(num * 3600)
-  if (unit === '分钟' || unit === '分') return Math.round(num * 60)
+  const unit = match[2].toLowerCase()
+  if (unit === '小时' || unit === 'h') return Math.round(num * 3600)
+  if (unit === '分钟' || unit === '分' || unit === 'min') return Math.round(num * 60)
   return Math.round(num)
 }
 

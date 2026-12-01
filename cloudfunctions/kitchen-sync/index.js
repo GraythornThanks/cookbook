@@ -575,6 +575,43 @@ async function handleAction(payload, headerUid, headerSessionToken) {
     return { ok: true }
   }
 
+  if (action === 'upsertRecipe' && role === 'owner') {
+    const item = payload.recipe
+    if (item && !item.isPublicDemo && !String(item.id || '').startsWith('demo-')) {
+      const snippet = [
+        item.title,
+        item.note,
+        ...(item.steps || []).map(s => s?.text),
+      ]
+        .filter(Boolean)
+        .join(' ')
+      const sec = await checkWechatContentSafety(snippet, wxOpenid)
+      if (!sec.pass) return { ok: false, message: sec.message }
+
+      state = (await loadState(true)) || state
+      const list = Array.isArray(state.recipes) ? [...state.recipes] : []
+      const idx = list.findIndex(r => r && r.id === item.id)
+      if (idx >= 0) {
+        list[idx] = item
+      } else {
+        list.unshift(item)
+      }
+      state.recipes = list
+      await saveState(state)
+    }
+    return { ok: true }
+  }
+
+  if (action === 'deleteRecipe' && role === 'owner') {
+    const targetId = String(payload.recipeId || '').trim()
+    if (targetId) {
+      state = (await loadState(true)) || state
+      state.recipes = (state.recipes || []).filter(r => r && r.id !== targetId)
+      await saveState(state)
+    }
+    return { ok: true }
+  }
+
   if (action === 'pushRecipes' && role === 'owner') {
     if (Array.isArray(payload.recipes)) {
       const cleanRecipes = payload.recipes.filter(
@@ -592,7 +629,18 @@ async function handleAction(payload, headerUid, headerSessionToken) {
         const sec = await checkWechatContentSafety(snippet, wxOpenid)
         if (!sec.pass) return { ok: false, message: sec.message }
       }
-      state.recipes = cleanRecipes
+      state = (await loadState(true)) || state
+      if (payload.mode === 'append') {
+        const merged = Array.isArray(state.recipes) ? [...state.recipes] : []
+        for (const item of cleanRecipes) {
+          const idx = merged.findIndex(r => r && r.id === item.id)
+          if (idx >= 0) merged[idx] = item
+          else merged.push(item)
+        }
+        state.recipes = merged
+      } else {
+        state.recipes = cleanRecipes
+      }
       await saveState(state)
     }
     return { ok: true }
