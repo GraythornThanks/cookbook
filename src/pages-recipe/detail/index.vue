@@ -142,7 +142,7 @@ async function handleMarkCompleted() {
 </script>
 
 <template>
-  <view v-if="recipe" class="px-4 py-4 pb-28">
+  <view v-if="recipe" class="responsive-shell px-4 py-4 pb-28">
     <GlobalTimerBar :current-recipe-id="recipe.id" />
 
     <image
@@ -288,7 +288,7 @@ async function handleMarkCompleted() {
     </view>
 
     <!-- 底部宽敞悬浮操作栏：暂存草稿态 vs 已完成菜谱态 -->
-    <view class="bottom-bar fixed bottom-0 left-0 right-0 bg-white px-4 py-3 flex gap-3 border-t border-gray-100 z-10">
+    <view class="bottom-bar responsive-fixed-bar fixed bottom-0 left-0 right-0 bg-white px-4 py-3 flex gap-3 border-t border-gray-100 z-10">
       <template v-if="recipe.isDraft">
         <view
           class="flex-1 bg-brandLight text-brand py-3 rounded-2xl font-bold text-base flex items-center justify-center gap-2"

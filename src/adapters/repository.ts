@@ -257,7 +257,7 @@ class HybridKitchenRepository implements KitchenRepository {
       || action === 'pushRecipes'
       || action === 'pushSpaceMeta'
       || action === 'pushEvents'
-      || action === 'friendOrderMutate'
+      || action === 'friendMutateOrder'
       || action === 'rotateInviteToken'
       || action === 'updatePasscode'
 

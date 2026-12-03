@@ -111,11 +111,11 @@ function rollRandomToday() {
 
     <!-- 顶部宽松图标工具栏：大字搜索框 + 纯图标操作按钮 -->
     <view class="top-toolbar flex items-center gap-2.5 px-3.5 py-2.5 bg-white shrink-0">
-      <view class="search-box flex-1 flex items-center gap-2 px-3.5 rounded-2xl">
+      <view class="search-box flex-1 min-w-0 flex items-center gap-2 px-3.5 rounded-2xl">
         <AppIcon name="search" :size="18" color="#8a827c" />
         <input
           v-model="recipeStore.keyword"
-          class="flex-1 text-sm text-ink search-input"
+          class="flex-1 min-w-0 text-sm text-ink search-input"
           placeholder="菜名 / 食材 / 调料"
         />
         <view
@@ -214,22 +214,22 @@ function rollRandomToday() {
             </view>
             <text class="sidebar-label truncate">{{ tag }}</text>
           </view>
-
-          <view
-            v-if="authStore.canUseWorkspace"
-            class="sidebar-manage flex items-center justify-center"
-            @click="goTagManage"
-          >
-            <view class="icon-btn icon-btn--ghost">
-              <AppIcon name="sliders" :size="18" color="#e06d3b" />
-            </view>
-          </view>
         </scroll-view>
+
+        <view
+          v-if="authStore.canUseWorkspace"
+          class="sidebar-manage shrink-0 flex items-center justify-center"
+          @click="goTagManage"
+        >
+          <view class="icon-btn icon-btn--ghost">
+            <AppIcon name="sliders" :size="18" color="#e06d3b" />
+          </view>
+        </view>
       </view>
 
       <!-- 右栏：已完成 / 暂存草稿 分段视图 + 宽松大字菜谱列表 -->
       <scroll-view scroll-y class="recipe-pane flex-1 min-w-0">
-        <view class="p-3.5 pb-10">
+        <view class="recipe-pane-body p-3.5 pb-10">
           <!-- 顶部已完成 vs 暂存切换条 -->
           <view class="flex items-center bg-white rounded-2xl p-1 mb-3 shadow-sm border border-gray-100 gap-1">
             <view
@@ -279,9 +279,9 @@ function rollRandomToday() {
             </view>
           </view>
 
-          <!-- 空结果提示 -->
+          <!-- 空结果提示（仅在数据完成加载后展示，避免首屏加载瞬间闪烁与布局偏移 CLS） -->
           <view
-            v-if="recipeStore.visibleRecipes.length === 0"
+            v-if="recipeStore.loaded && recipeStore.visibleRecipes.length === 0"
             class="bg-white rounded-2xl p-8 text-center text-sm text-muted shadow-sm flex flex-col items-center gap-4"
           >
             <text class="leading-relaxed">
@@ -306,12 +306,12 @@ function rollRandomToday() {
             </view>
           </view>
 
-          <!-- 宽松大字菜谱卡片列表 -->
-          <view v-else class="flex flex-col gap-3">
+          <!-- 宽松大字菜谱卡片列表（手机单列，平板自动切换双列/三列网格） -->
+          <view v-else-if="recipeStore.visibleRecipes.length > 0" class="recipe-card-grid">
             <view
               v-for="item in recipeStore.visibleRecipes"
               :key="item.id"
-              class="bg-white rounded-2xl px-3.5 py-3.5 shadow-sm flex items-center gap-3 border"
+              class="recipe-card-item bg-white rounded-2xl px-3.5 py-3.5 shadow-sm flex items-center gap-3 border"
               :class="item.isDraft ? 'border-amber-200' : 'border-gray-100'"
               @click="goDetail(item.id)"
             >
@@ -408,6 +408,13 @@ function rollRandomToday() {
 <style scoped>
 .home-layout {
   height: calc(100vh - var(--window-top, 0px) - var(--window-bottom, 0px));
+  /* #ifdef H5 */
+  height: calc(100dvh - var(--window-top, 0px) - var(--window-bottom, 0px));
+  /* #endif */
+  width: 100%;
+  max-width: 1200px;
+  margin-left: auto;
+  margin-right: auto;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -450,6 +457,18 @@ function rollRandomToday() {
   height: 100%;
   background-color: #f1ede6;
   border-right: 1px solid #e6e0d6;
+}
+
+@media (max-width: 359px) {
+  .sidebar-col {
+    width: 96px;
+  }
+}
+
+@media (min-width: 768px) {
+  .sidebar-col {
+    width: 158px;
+  }
 }
 
 .sidebar-item {
@@ -509,12 +528,49 @@ function rollRandomToday() {
 }
 
 .sidebar-manage {
-  padding: 16px 10px 28px 10px;
+  padding: 10px;
+  border-top: 1px solid #e6e0d6;
+  background-color: #f1ede6;
 }
 
 .recipe-pane {
   height: 100%;
 }
+
+.recipe-card-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .recipe-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* #ifdef H5 */
+.recipe-pane-body {
+  container: recipe-list / inline-size;
+}
+
+@container recipe-list (inline-size > 34rem) {
+  .recipe-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container recipe-list (inline-size > 56rem) {
+  .recipe-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.recipe-card-item:nth-child(n + 12) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 5.2rem;
+}
+/* #endif */
 
 .quick-add-zone {
   padding: 4px 0 4px 6px;

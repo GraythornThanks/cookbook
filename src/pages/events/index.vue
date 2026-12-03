@@ -453,7 +453,7 @@ function goRecipeDetail(recipeId: string) {
 <template>
   <view v-if="!authStore.canUseWorkspace" class="p-6" />
 
-  <view v-else class="page-wrap px-4 py-4 flex flex-col gap-3.5">
+  <view v-else class="page-wrap responsive-shell px-4 py-4 flex flex-col gap-3.5">
     <GlobalTimerBar />
 
     <!-- 顶部多饭局切换栏：进行中 / 历史 + 纯图标新建 -->
@@ -1025,7 +1025,7 @@ function goRecipeDetail(recipeId: string) {
     <!-- 底部悬浮主操作栏 -->
     <view
       v-if="evt && (canEditDishes || orderedCards.length > 0 || (evt.status === 'done' && authStore.canUseWorkspace))"
-      class="bottom-action-bar fixed left-0 right-0 bg-white px-4 py-3 flex gap-3 border-t border-gray-100 z-20"
+      class="bottom-action-bar responsive-fixed-bar fixed left-0 right-0 bg-white px-4 py-3 flex gap-3 border-t border-gray-100 z-20"
     >
       <view
         v-if="canEditDishes"
@@ -1282,6 +1282,13 @@ function goRecipeDetail(recipeId: string) {
 
 .drawer-sheet {
   height: 78vh;
+  /* #ifdef H5 */
+  height: 78dvh;
+  /* #endif */
+  width: 100%;
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 

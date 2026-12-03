@@ -49,6 +49,11 @@ onLaunch(async (launchOpts) => {
 </script>
 
 <style>
+html {
+  scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+body,
 page {
   background-color: #f7f4ef;
   color: #262322;
@@ -56,10 +61,38 @@ page {
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', sans-serif;
   line-height: 1.6;
+  overflow-wrap: break-word;
+}
+
+/* 跨机型与平板自适应居中容器（手机全宽、平板居中限宽防拉扯） */
+.responsive-shell {
+  width: 100%;
+  max-width: 920px;
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
+}
+
+.responsive-fixed-bar {
+  max-width: 920px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+  box-sizing: border-box;
+}
+
+@media (min-width: 768px) {
+  .responsive-fixed-bar {
+    border-top-left-radius: 18px;
+    border-top-right-radius: 18px;
+    box-shadow: 0 -4px 20px rgba(38, 35, 34, 0.06);
+  }
 }
 
 /* 全局通用图标按钮底座：宽敞触控热区、克制圆角、无汉字干扰 */
 .icon-btn {
+  position: relative;
   width: 40px;
   height: 40px;
   border-radius: 12px;
@@ -70,6 +103,17 @@ page {
   box-sizing: border-box;
   transition: opacity 0.15s ease, transform 0.12s ease;
 }
+
+/* 触屏粗指针设备下为紧凑图标按钮扩展隐形热区至 >= 44px */
+/* #ifdef H5 */
+@media (pointer: coarse) {
+  .icon-btn--sm::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+  }
+}
+/* #endif */
 
 .icon-btn:active {
   opacity: 0.78;

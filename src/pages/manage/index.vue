@@ -220,7 +220,7 @@ function confirmReplaceImport() {
 <template>
   <view v-if="!authStore.canUseWorkspace" class="p-6" />
 
-  <view v-else class="page-wrap px-4 py-4 flex flex-col gap-4">
+  <view v-else class="page-wrap responsive-shell px-4 py-4 flex flex-col gap-4">
     <GlobalTimerBar />
 
     <!-- 卡片 1A：主理人身份、口令与云同步（全图标按钮） -->
@@ -232,7 +232,7 @@ function confirmReplaceImport() {
         <view class="flex items-center gap-2.5 min-w-0">
           <AppIcon name="cloud" :size="22" :color="isCloudOnline ? '#059669' : '#7a736e'" />
           <text class="text-base font-bold text-ink">主理人</text>
-          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.22</text>
+          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.23</text>
         </view>
 
         <view class="flex items-center gap-2 shrink-0">
@@ -300,7 +300,7 @@ function confirmReplaceImport() {
         <view class="flex items-center gap-2.5 min-w-0">
           <AppIcon name="cloud" :size="20" color="#7a736e" />
           <text class="text-base font-bold text-ink">本机离线模式</text>
-          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.22</text>
+          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.23</text>
         </view>
         <view class="icon-btn icon-btn--sm icon-btn--soft">
           <AppIcon name="key" :size="17" color="#e06d3b" />

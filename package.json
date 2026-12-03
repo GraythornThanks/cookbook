@@ -1,6 +1,6 @@
 {
   "name": "private-cookbook-mp",
-  "version": "0.3.22",
+  "version": "0.3.23",
   "private": true,
   "description": "个人与好友私享食谱小程序 (uni-app Vue 3 + TypeScript + CloudBase)",
   "scripts": {
@@ -11,6 +11,8 @@
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:all": "vitest run && vue-tsc --noEmit && playwright test",
     "cf:login": "tcb login",
     "cf:deploy": "tcb fn code update kitchen-sync -e cookbook-d6gsehp09c929ba9c",
     "cf:init": "tcb fn deploy kitchen-sync --path /kitchen-sync --install-dependency true --force && tcb service list",
@@ -45,6 +47,7 @@
     "@dcloudio/uni-cli-shared": "3.0.0-5030420261029002",
     "@dcloudio/uni-stacktracey": "3.0.0-5030420261029002",
     "@dcloudio/vite-plugin-uni": "3.0.0-5030420261029002",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.10.0",
     "@vue/runtime-core": "^3.4.21",
     "@vue/tsconfig": "^0.5.1",

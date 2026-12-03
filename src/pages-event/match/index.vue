@@ -62,7 +62,7 @@ async function handleQuickOrder(recipeId: string) {
 </script>
 
 <template>
-  <view class="px-4 py-4 pb-20 flex flex-col gap-3.5">
+  <view class="responsive-shell px-4 py-4 pb-20 flex flex-col gap-3.5">
     <GlobalTimerBar />
 
     <!-- 顶部当前在库食材概览 -->

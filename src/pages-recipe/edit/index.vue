@@ -627,7 +627,7 @@ async function saveRecipeForm(asDraft = false) {
 </script>
 
 <template>
-  <view class="px-4 py-4 pb-28 flex flex-col gap-4">
+  <view class="responsive-shell px-4 py-4 pb-28 flex flex-col gap-4">
     <!-- 实时自动保存状态提示条 -->
     <view class="flex items-center justify-between px-1 -mb-1.5 text-xs">
       <view class="flex items-center gap-1.5">
@@ -1062,7 +1062,7 @@ async function saveRecipeForm(asDraft = false) {
               class="w-16 bg-gray-50 rounded-xl px-2.5 py-1.5 text-sm text-center border border-gray-200 h-9"
             />
           </view>
-          <view class="flex items-center gap-1.5">
+          <view class="flex items-center flex-wrap gap-1.5">
             <text
               class="text-sm px-2.5 py-1 rounded-xl font-medium"
               :class="card.timerSeconds ? 'bg-gray-100 text-ink' : 'bg-gray-50 text-muted opacity-50'"
@@ -1108,7 +1108,7 @@ async function saveRecipeForm(asDraft = false) {
     </view>
 
     <!-- 底部悬浮双按钮栏：暂存未完成草稿 vs 保存为已完成正式菜谱 -->
-    <view class="save-bar fixed bottom-0 left-0 right-0 bg-white px-4 py-3 border-t border-gray-100 flex gap-3 z-10">
+    <view class="save-bar responsive-fixed-bar fixed bottom-0 left-0 right-0 bg-white px-4 py-3 border-t border-gray-100 flex gap-3 z-10">
       <view
         class="flex-1 bg-amber-50 text-amber-800 border border-amber-200 py-3.5 rounded-2xl font-bold text-base flex items-center justify-center gap-2"
         @click="saveRecipeForm(true)"

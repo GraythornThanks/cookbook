@@ -91,7 +91,7 @@ function handleDeleteTag(tag: string) {
 </script>
 
 <template>
-  <view class="p-4 pb-16 flex flex-col gap-4">
+  <view class="responsive-shell p-4 pb-16 flex flex-col gap-4">
     <!-- 顶部新增食材 Emoji 标签 -->
     <view class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
       <view class="text-base font-bold text-ink mb-3">新增分类标签</view>

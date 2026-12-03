@@ -99,7 +99,7 @@ function finishCooking() {
 </script>
 
 <template>
-  <view v-if="recipe && currentStep" class="px-4 py-4 min-h-screen flex flex-col justify-between pb-10">
+  <view v-if="recipe && currentStep" class="responsive-shell px-4 py-4 min-h-screen flex flex-col justify-between pb-10">
     <view>
       <!-- 顶栏：常亮提示 + 纯图标布局切换（多卡片流 / 滑动单卡） -->
       <view class="flex items-center justify-between bg-brandLight text-brand px-4 py-2.5 rounded-2xl text-sm font-semibold mb-3.5">

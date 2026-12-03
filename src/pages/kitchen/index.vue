@@ -439,7 +439,7 @@ function goEventsTab() {
 <template>
   <view v-if="!authStore.canUseWorkspace" class="p-6" />
 
-  <view v-else class="page-wrap px-4 py-4 flex flex-col gap-3.5">
+  <view v-else class="page-wrap responsive-shell px-4 py-4 flex flex-col gap-3.5">
     <GlobalTimerBar />
 
     <!-- 顶部分段切换：图标 + 大字计数 -->

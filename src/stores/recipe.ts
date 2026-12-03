@@ -350,6 +350,7 @@ export const useRecipeStore = defineStore('recipe', () => {
 
   return {
     recipes,
+    loaded,
     completedRecipes,
     draftRecipes,
     statusFilter,

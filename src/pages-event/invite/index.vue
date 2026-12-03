@@ -477,7 +477,7 @@ async function submitOwnerLogin() {
       </scroll-view>
 
       <scroll-view scroll-y class="flex-1 min-w-0 h-full">
-        <view class="p-3.5 pb-24 flex flex-col gap-3">
+        <view class="invite-dish-body p-3.5 pb-24">
           <view
             v-if="filteredMenu.length === 0"
             class="bg-white rounded-2xl p-8 text-center text-sm text-muted"
@@ -485,12 +485,13 @@ async function submitOwnerLogin() {
             暂无菜品
           </view>
 
-          <view
-            v-for="entry in filteredMenu"
-            :key="entry.recipe.id"
-            class="bg-white rounded-2xl px-3.5 py-3.5 shadow-sm border"
-            :class="entry.ordered ? 'border-brand' : 'border-gray-100'"
-          >
+          <view v-else class="invite-dish-grid">
+            <view
+              v-for="entry in filteredMenu"
+              :key="entry.recipe.id"
+              class="bg-white rounded-2xl px-3.5 py-3.5 shadow-sm border"
+              :class="entry.ordered ? 'border-brand' : 'border-gray-100'"
+            >
             <view class="flex items-center gap-3">
               <image
                 v-if="entry.recipe.coverImage"
@@ -604,13 +605,14 @@ async function submitOwnerLogin() {
                 </view>
               </view>
             </view>
+            </view>
           </view>
         </view>
       </scroll-view>
     </view>
 
     <!-- 底部桌单悬浮栏 -->
-    <view class="bottom-tray fixed bottom-0 left-0 right-0 bg-white px-4 py-3 border-t border-gray-200 flex items-center gap-3 z-20">
+    <view class="bottom-tray responsive-fixed-bar fixed bottom-0 left-0 right-0 bg-white px-4 py-3 border-t border-gray-200 flex items-center gap-3 z-20">
       <view
         class="flex-1 bg-brandLight text-brand px-4 h-11 rounded-2xl flex items-center justify-between text-base font-bold"
         @click="showTrayDrawer = !showTrayDrawer"
@@ -856,11 +858,42 @@ async function submitOwnerLogin() {
 <style scoped>
 .invite-layout {
   height: calc(100vh - var(--window-top, 0px));
+  /* #ifdef H5 */
+  height: calc(100dvh - var(--window-top, 0px));
+  /* #endif */
+  width: 100%;
+  max-width: 1120px;
+  margin-left: auto;
+  margin-right: auto;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   background-color: #f7f4ef;
 }
+
+.invite-dish-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .invite-dish-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* #ifdef H5 */
+.invite-dish-body {
+  container: invite-dishes / inline-size;
+}
+
+@container invite-dishes (inline-size > 34rem) {
+  .invite-dish-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* #endif */
 
 .top-banner {
   border-bottom: 1px solid #ece7df;
@@ -871,6 +904,18 @@ async function submitOwnerLogin() {
   height: 100%;
   background-color: #f1ede6;
   border-right: 1px solid #e6e0d6;
+}
+
+@media (max-width: 359px) {
+  .sidebar-col {
+    width: 92px;
+  }
+}
+
+@media (min-width: 768px) {
+  .sidebar-col {
+    width: 152px;
+  }
 }
 
 .sidebar-tag {
@@ -937,9 +982,23 @@ async function submitOwnerLogin() {
 
 .tray-sheet {
   height: 66vh;
+  /* #ifdef H5 */
+  height: 66dvh;
+  /* #endif */
+  width: 100%;
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .preview-sheet {
   max-height: 76vh;
+  /* #ifdef H5 */
+  max-height: 76dvh;
+  /* #endif */
+  width: 100%;
+  max-width: 680px;
+  margin-left: auto;
+  margin-right: auto;
 }
 </style>
