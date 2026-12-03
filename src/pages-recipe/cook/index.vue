@@ -26,11 +26,11 @@ const currentStep = computed(() => recipe.value?.steps[currentIdx.value])
 
 const batchLabelWidth = computed(() => {
   const maxLen = batches.value.reduce((max, b, idx) => {
-    const text = b.name || `材料 ${idx + 1}`
-    return Math.max(max, text.length)
-  }, 3)
-  const clamped = Math.min(Math.max(maxLen, 3), 6)
-  return `${clamped * 15 + 22}px`
+    const text = b.name || `碗 ${idx + 1}`
+    return Math.max(max, text.replace(/\s+/g, '').length + (text.includes(' ') ? 0.5 : 0))
+  }, 2)
+  const clamped = Math.min(Math.max(maxLen, 2), 6)
+  return `${(clamped + 2.1).toFixed(2)}em`
 })
 
 watchEffect(() => {
@@ -156,18 +156,20 @@ function finishCooking() {
           @click="toggleBatchReady(batch.id)"
         >
           <view
-            class="shrink-0 pt-0.5 text-left"
-            :style="{ width: batchLabelWidth }"
+            class="shrink-0 pt-0.5 text-sm"
+            :style="{ minWidth: batchLabelWidth }"
           >
             <text
-              class="inline-block w-full text-left text-sm font-bold px-2.5 py-1 rounded-lg box-border"
+              class="inline-block w-full text-center whitespace-nowrap text-sm font-bold px-2.5 py-1 rounded-lg box-border"
               :class="
                 readyBatches.includes(batch.id)
                   ? 'bg-emerald-100 text-emerald-700'
-                  : 'bg-brandLight text-brand'
+                  : batch.name.trim() === '调料'
+                    ? 'bg-amber-50 text-amber-800 border border-amber-200/70'
+                    : 'bg-brandLight text-brand'
               "
             >
-              {{ readyBatches.includes(batch.id) ? '✓ ' : '' }}{{ batch.name || `材料 ${bIdx + 1}` }}
+              {{ readyBatches.includes(batch.id) ? '✓ ' : '' }}{{ batch.name || `碗 ${bIdx + 1}` }}
             </text>
           </view>
 

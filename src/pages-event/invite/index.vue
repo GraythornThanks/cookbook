@@ -689,7 +689,7 @@ async function submitOwnerLogin() {
                 class="flex items-start gap-2.5 text-sm"
               >
                 <text class="bg-gray-100 text-ink px-2.5 py-1 rounded-lg font-semibold shrink-0">
-                  {{ batch.name || `配料 ${bIdx + 1}` }}
+                  {{ batch.name || `碗 ${bIdx + 1}` }}
                 </text>
                 <text class="text-muted leading-relaxed pt-0.5">
                   {{ batch.items.join('、') }}

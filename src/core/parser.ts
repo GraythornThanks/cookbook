@@ -8,9 +8,10 @@ export interface ParsedRecipeDraft {
   steps: RecipeStep[]
 }
 
-const UNIT_TOKEN = '(?:ml|ML|kg|KG|mg|g|G|L|l|毫升|千克|毫克|汤匙|茶匙|小勺|大勺|[个颗只根片瓣朵盒罐袋包块条把勺碗杯滴斤两克升份]|[\u4e00-\u9fa5])'
-const FREE_ING_WITH_NUM_RE = new RegExp(`^([^\\d：:，,()（）]+?)[\\s：:]*(\\d+(?:\\.\\d+)?)\\s*(${UNIT_TOKEN})`)
+const UNIT_TOKEN = '(?:ml|ML|kg|KG|mg|g|G|L|l|毫升|千克|毫克|汤匙|茶匙|满调味勺|大调味勺|调味勺|调料勺|饭勺|汤勺|小勺|大勺|满勺|平勺|平铲|小泵|大泵|瓶盖|小块|大块|中块|大片|小片|长片|小把|大把|小段|长段|[个颗只根片瓣朵盒罐袋包块条把勺碗杯滴斤两克升份铲泵圈盖株]|[\u4e00-\u9fa5])'
+const FREE_ING_WITH_NUM_RE = new RegExp(`^([^\\s\\d：:，,()（）]+)[\\s：:]*(\\d+(?:\\.\\d+)?)(?!\\s*[\\/-]\\d)\\s*(${UNIT_TOKEN})`)
 const FREE_ING_SPLIT_RE = /^([^\s：:，,()（）]+)(?:[\s：:]+(.+))?$/
+const LEADING_QTY_TEXT_RE = /^((?:\d+(?:[./-]\d+)?|[一二两三四五六七八九十半几少适多整]+)\s*(?:调味勺|调料勺|饭勺|汤勺|小勺|大勺|瓶盖|ml|ML|kg|KG|mg|g|G|L|l|[个颗只根片瓣朵盒罐袋包块条把勺碗杯滴斤两克升份铲泵圈盖许量])?)/
 const STEP_PREFIX_RE = /^(?:第?\s*\d+\s*[步.、:：)\]]|[-•*])\s*/
 const STEP_HEAT_BRACKET_RE = /^(?:【([大中小微猛文武]+火(?:转[大中小微猛文武]+火)?|关火)】|\[([大中小微猛文武]+火(?:转[大中小微猛文武]+火)?|关火)\])\s*/
 const BATCH_HEADER_RE = /^(?:【(.+?)】[：:]?|([^\d\s：:，,]{1,10})[：:])$/
@@ -66,12 +67,14 @@ export function parseFreeIngredientLine(lineText: string): RecipeIngredient | nu
 
   const splitMatch = cleaned.match(FREE_ING_SPLIT_RE)
   const headName = splitMatch ? splitMatch[1].trim() : cleaned
-  const restText = splitMatch?.[2]?.trim() || '适量'
+  const rawRest = splitMatch?.[2]?.trim() || ''
+  const qtyMatch = rawRest.match(LEADING_QTY_TEXT_RE)
+  const restText = qtyMatch?.[1]?.trim() || '适量'
   const headNorm = normalizeIngredient(headName)
 
   return {
     rawName: cleaned,
-    standardName: headName,
+    standardName: headNorm.standardName,
     category: headNorm.category,
     amount: null,
     unit: '',
@@ -80,14 +83,28 @@ export function parseFreeIngredientLine(lineText: string): RecipeIngredient | nu
   }
 }
 
+export function countPrepBowls(batches: IngredientBowl[]): number {
+  return batches.filter(b => b.name.trim() !== '调料').length
+}
+
 export function deriveIngredientsFromBowls(batches: IngredientBowl[]): RecipeIngredient[] {
   const derived: RecipeIngredient[] = []
+  const seenStandardNames = new Set<string>()
   for (const batch of batches) {
+    const isSeasoningShelf = batch.name.trim() === '调料'
     for (const item of batch.items) {
       const parsed = parseFreeIngredientLine(item)
-      if (parsed) {
-        derived.push(parsed)
+      if (!parsed) continue
+      if (
+        isSeasoningShelf
+        && parsed.amount === null
+        && (!parsed.amountText || parsed.amountText === '适量')
+        && seenStandardNames.has(parsed.standardName)
+      ) {
+        continue
       }
+      derived.push(parsed)
+      seenStandardNames.add(parsed.standardName)
     }
   }
   return derived
@@ -104,7 +121,7 @@ export function legacyIngredientsToBowls(ingredients: RecipeIngredient[]): Ingre
   return [
     {
       id: 'batch-default-1',
-      name: '材料 1',
+      name: '碗 1',
       items: items.length > 0 ? items : [''],
     },
   ]
@@ -126,7 +143,7 @@ export function parseRecipeText(rawText: string): ParsedRecipeDraft {
     if (!currentBatch) {
       currentBatch = {
         id: `batch-${batches.length + 1}`,
-        name: name || `材料 ${batches.length + 1}`,
+        name: name || `碗 ${batches.length + 1}`,
         items: [],
       }
       batches.push(currentBatch)

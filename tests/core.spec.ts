@@ -4,7 +4,7 @@ import { aggregateShoppingList } from '@/core/aggregator'
 import { DEFAULT_PANTRY_STAPLES, normalizeIngredient } from '@/core/dict/ingredients'
 import { buildFullBackupJson, formatRecipesToMarkdown, parseBackupPayload } from '@/core/exporter'
 import { matchRecipesByFridge } from '@/core/matcher'
-import { deriveIngredientsFromBowls, extractStepHeat, parseFreeIngredientLine, parseRecipeText } from '@/core/parser'
+import { countPrepBowls, deriveIngredientsFromBowls, extractStepHeat, parseFreeIngredientLine, parseRecipeText } from '@/core/parser'
 import { DEMO_FRIDGE_ITEMS, DEMO_RECIPES } from '@/core/seed/demoRecipes'
 import { detectRecipeTabooConflicts } from '@/core/taboo'
 import { buildStepSegments } from '@/core/timerTokens'
@@ -667,5 +667,27 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     expect(store.getById('xiang-chicken-1')?.tags).toEqual(['🐔'])
     store.handleTagClick('🐔')
     expect(store.visibleRecipes.map(r => r.title)).toContain('湘味小炒鸡')
+  })
+
+  it('counts physical prep bowls excluding seasoning shelf and deduplicates bare seasoning names', () => {
+    const bowls = [
+      { id: 'b1', name: '碗 1', items: ['五花肉 1小块 剁末'] },
+      { id: 'b2', name: '碗 2', items: ['螺丝椒 拍松滚刀切'] },
+      { id: 'b3', name: '料汁', items: ['生抽 10g', '蚝油 20g'] },
+      { id: 'b4', name: '调料', items: ['食盐', '生抽', '蚝油', '老抽'] },
+    ]
+    expect(countPrepBowls(bowls)).toBe(3)
+
+    const porkLine = parseFreeIngredientLine('五花肉 1小块 剁末')
+    expect(porkLine).toMatchObject({ standardName: '五花肉', amount: 1, unit: '小块' })
+
+    const pepperLine = parseFreeIngredientLine('螺丝椒 拍松滚刀切')
+    expect(pepperLine).toMatchObject({ standardName: '螺丝椒', amount: null, amountText: '适量' })
+
+    const derived = deriveIngredientsFromBowls(bowls)
+    const soyEntries = derived.filter(i => i.standardName === '生抽')
+    expect(soyEntries).toHaveLength(1)
+    expect(soyEntries[0]).toMatchObject({ amount: 10, unit: 'g' })
+    expect(derived.map(i => i.standardName)).toEqual(['五花肉', '螺丝椒', '生抽', '蚝油', '食盐', '老抽'])
   })
 })

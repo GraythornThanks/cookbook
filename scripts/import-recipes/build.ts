@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { INGREDIENT_DICT } from '@/core/dict/ingredients'
 import { parseBackupPayload } from '@/core/exporter'
-import { parseFreeIngredientLine } from '@/core/parser'
+import { countPrepBowls, parseFreeIngredientLine } from '@/core/parser'
 import { buildStepSegments } from '@/core/timerTokens'
 import type { Recipe } from '@/types/domain'
 import { NEW_TAGS, RECIPES } from './recipes'
@@ -47,18 +47,47 @@ for (const r of RECIPES) {
     if (r.steps.length === 0) err(`${r.title}：已完成菜谱至少需要一步做法`)
   }
 
+  const ALLOWED_SPECIAL_BOWLS = new Set([
+    '腌肉',
+    '腌鱼',
+    '腌虾',
+    '腌蛙',
+    '料汁',
+    '粉浆',
+    '香料',
+    '调料',
+  ])
   const bowlIds = new Set<string>()
-  for (const b of r.ingredientBowls) {
+  let expectedBowlNo = 0
+  r.ingredientBowls.forEach((b, bIdx) => {
     if (bowlIds.has(b.id)) err(`${r.title}：批次 id 重复 ${b.id}`)
     bowlIds.add(b.id)
     if (!b.name.trim()) err(`${r.title}：批次名不能为空`)
     if (b.items.length === 0) err(`${r.title}：批次「${b.name}」没有用料`)
+
+    if (b.name === '调料') {
+      if (bIdx !== r.ingredientBowls.length - 1) {
+        err(`${r.title}：「调料」必须放在最后一张卡片`)
+      }
+      for (const item of b.items) {
+        if (/[\s\d]/.test(item)) {
+          err(`${r.title}：「调料」卡片仅写名称不写用量，发现 "${item}"`)
+        }
+      }
+    } else {
+      expectedBowlNo += 1
+      if (!ALLOWED_SPECIAL_BOWLS.has(b.name) && b.name !== `碗 ${expectedBowlNo}`) {
+        err(`${r.title}：非法分碗名称 "${b.name}"（期望 碗 ${expectedBowlNo} 或特殊碗标签）`)
+      }
+    }
+
     for (const item of b.items) {
       if (!item || item !== item.trim()) err(`${r.title}：用料行首尾空白 "${item}"`)
       if (/^[\d（(]/.test(item)) err(`${r.title}：用料行必须以名称开头 "${item}"`)
+      if (/(?:适量|少许)/.test(item)) err(`${r.title}：用料行不应含「适量/少许」 "${item}"`)
       if (item.length > 500) err(`${r.title}：用料行超过 500 字 "${item}"`)
     }
-  }
+  })
 
   r.steps.forEach((s, idx) => {
     if (s.stepNo !== idx + 1) err(`${r.title}：步骤序号不连续`)
@@ -198,7 +227,7 @@ if (!imported.ok) {
     if (got.ingredientBowls.flatMap(b => b.items).join('\n') !== src.ingredientBowls.flatMap(b => b.items).join('\n')) {
       err(`回环用料不一致：${src.title}`)
     }
-    if (got.steps.map(s => `${s.stepNo}|${s.text}|${s.timerSeconds ?? ''}`).join('\n') !== src.steps.map(s => `${s.stepNo}|${s.text}|${s.timerSeconds ?? ''}`).join('\n')) {
+    if (got.steps.map(s => `${s.stepNo}|${s.text}|${s.heat ?? ''}|${s.timerSeconds ?? ''}`).join('\n') !== src.steps.map(s => `${s.stepNo}|${s.text}|${s.heat ?? ''}|${s.timerSeconds ?? ''}`).join('\n')) {
       err(`回环步骤不一致：${src.title}`)
     }
     if (JSON.stringify(got.ingredients) !== JSON.stringify(src.ingredients)) err(`回环 ingredients 派生不一致：${src.title}`)
@@ -208,20 +237,21 @@ if (!imported.ok) {
 // ---------- 7. 报告 ----------
 const status = (r: Recipe) => (r.isDraft ? '草稿' : r.isSignature ? '招牌' : '完成')
 const count = (pred: (r: Recipe) => boolean) => RECIPES.filter(pred).length
-const bowlTotal = RECIPES.reduce((n, r) => n + r.ingredientBowls.length, 0)
+const bowlTotal = RECIPES.reduce((n, r) => n + countPrepBowls(r.ingredientBowls), 0)
+const cardTotal = RECIPES.reduce((n, r) => n + r.ingredientBowls.length, 0)
 const stepTotal = RECIPES.reduce((n, r) => n + r.steps.length, 0)
 const timedSteps = RECIPES.reduce((n, r) => n + r.steps.filter(s => s.timerSeconds).length, 0)
 const usedTags = new Set(RECIPES.flatMap(r => r.tags))
 
 console.log('== 概览 ==')
 console.log(`菜谱 ${RECIPES.length} 道：招牌 ${count(r => !r.isDraft && r.isSignature)} / 完成 ${count(r => !r.isDraft && !r.isSignature)} / 草稿 ${count(r => Boolean(r.isDraft))}`)
-console.log(`用料批次 ${bowlTotal}，步骤 ${stepTotal}（含卡片计时 ${timedSteps}）`)
+console.log(`备菜总碗数 ${bowlTotal}（卡片总数 ${cardTotal}），步骤 ${stepTotal}（含卡片计时 ${timedSteps}）`)
 console.log(`标签 ${usedTags.size} 个：${[...usedTags].join('、')}`)
 console.log(`导入包：${json.length} 字符 / ${Buffer.byteLength(json, 'utf-8')} 字节（录入页上限 ${IMPORT_TEXTAREA_MAXLENGTH} 字符）`)
 
 console.log('\n== 菜谱清单 ==')
 for (const r of RECIPES) {
-  console.log(`${r.isDraft ? '□' : r.isSignature ? '★' : '●'} ${r.title}  [${status(r)}] 用料${r.ingredientBowls.length}批/${r.ingredientBowls.reduce((n, b) => n + b.items.length, 0)}项 步骤${r.steps.length}  ${r.tags.join(' ')}`)
+  console.log(`${r.isDraft ? '□' : r.isSignature ? '★' : '●'} ${r.title}  [${status(r)}] 备菜${countPrepBowls(r.ingredientBowls)}碗/${r.ingredientBowls.reduce((n, b) => n + b.items.length, 0)}项 步骤${r.steps.length}  ${r.tags.join(' ')}`)
 }
 
 console.log('\n== 用量为模糊文本（含数字但无法结构化，买菜清单按原文显示）==')

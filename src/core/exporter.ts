@@ -42,7 +42,7 @@ export function formatRecipesToMarkdown(recipes: Recipe[]): string {
       lines.push('### 食材用料')
       for (let i = 0; i < batches.length; i += 1) {
         const b = batches[i]
-        const label = b.name || `材料 ${i + 1}`
+        const label = b.name || `碗 ${i + 1}`
         if (b.items.length > 0) {
           lines.push(`- **${label}**：${b.items.join('、')}`)
         }
@@ -125,7 +125,7 @@ export function parseBackupPayload(rawText: string): {
       Array.isArray(item.ingredientBowls) && item.ingredientBowls.length > 0
         ? item.ingredientBowls.map((b, bIdx) => ({
             id: b.id || `imp-b-${i}-${bIdx}`,
-            name: String(b.name || `材料 ${bIdx + 1}`),
+            name: String(b.name || `碗 ${bIdx + 1}`),
             items: Array.isArray(b.items) ? b.items.map(x => String(x).trim()).filter(Boolean) : [],
           }))
         : legacyIngredientsToBowls(Array.isArray(item.ingredients) ? item.ingredients : [])

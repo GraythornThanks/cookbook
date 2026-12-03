@@ -4,7 +4,12 @@ import type { IngredientBowl, Recipe, RecipeStep, StepHeat } from '@/types/domai
 /** 统一导入日期（YYYY-MM-DD） */
 export const IMPORT_DATE = '2026-12-03'
 
-/** 材料批次：[批次名, 用料行]，对应录入页的「材料批次卡片」，每行「名称 用量 处理」 */
+/**
+ * 材料批次：[批次名, 用料行]。
+ * - 普通备菜碗传 ''，自动按真实碗序编号为「碗 1」「碗 2」…
+ * - 特殊备菜碗传 '腌肉' | '腌鱼' | '腌虾' | '腌蛙' | '料汁' | '粉浆' | '香料'（同样计入碗序）
+ * - 最后一张瓶罐拿取清单传 '调料'（仅写名称不写用量，不计入碗数）
+ */
 export type BowlInput = readonly [name: string, items: readonly string[]]
 
 /** 步骤卡片：纯文本；或 [文本, 倒计时秒数?, 火候标注?]，传 null 表示不设该项 */
@@ -28,9 +33,21 @@ export interface RecipeInput {
  * 步骤倒计时与火候与录入页保持一致。
  */
 export function defineRecipe(id: string, title: string, input: RecipeInput): Recipe {
+  let bowlSeq = 0
   const bowls: IngredientBowl[] = (input.bowls ?? [])
     .filter(([, items]) => items.length > 0)
-    .map(([name, items], idx) => ({ id: `${id}-b${idx + 1}`, name, items: [...items] }))
+    .map(([rawName, items], idx) => {
+      const trimmed = rawName.trim()
+      if (trimmed === '调料') {
+        return { id: `${id}-b${idx + 1}`, name: '调料', items: [...items] }
+      }
+      bowlSeq += 1
+      return {
+        id: `${id}-b${idx + 1}`,
+        name: trimmed || `碗 ${bowlSeq}`,
+        items: [...items],
+      }
+    })
 
   const steps: RecipeStep[] = (input.steps ?? []).map((raw, idx) => {
     const [text, timer, explicitHeat] =

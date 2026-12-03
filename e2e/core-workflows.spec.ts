@@ -39,12 +39,13 @@ test.describe('全量交互体验与核心业务闭环 E2E 测试', () => {
     await expect(page.locator('.tag-dropdown-trigger').getByText('🐔 鸡禽')).toBeVisible()
     await expect.poll(() => cloud.state.tags).toContain('🐔 鸡禽')
 
-    // 录入用料批次：先验证常用分组候选默认收起，点击右侧下三角展开并点选「主料」后自动收起
-    await expect(page.getByText('主料', { exact: true })).toHaveCount(0)
+    // 录入用料批次：验证顶栏默认显示「用料（1 碗）」，常用分组候选默认收起，点击下三角点选「腌肉」后自动收起
+    await expect(page.getByText('用料（1 碗）')).toBeVisible()
+    await expect(page.getByText('腌肉', { exact: true })).toHaveCount(0)
     await page.locator('.batch-preset-toggle').first().click()
-    await expect(page.getByText('主料', { exact: true }).first()).toBeVisible()
-    await page.getByText('主料', { exact: true }).first().click()
-    await expect(page.getByText('配料', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('腌肉', { exact: true }).first()).toBeVisible()
+    await page.getByText('腌肉', { exact: true }).first().click()
+    await expect(page.getByText('料汁', { exact: true })).toHaveCount(0)
     await uniTextarea(page, '用料').first().fill('三黄鸡 500g切小块')
 
     // 新建步骤默认收起火候与计时候选：点击火焰图标展开并点选「大火」
@@ -78,8 +79,9 @@ test.describe('全量交互体验与核心业务闭环 E2E 测试', () => {
     await expect(page.locator('.sidebar-col').getByText('🐔 鸡禽')).toBeVisible()
     await expect(page.locator('.recipe-card-grid').getByText('湘味小炒鸡')).toBeVisible()
 
-    // 点击进入详情页，验证步骤火候徽章与可点击行内倒计时胶囊
+    // 点击进入详情页，验证碗数统计、步骤火候徽章与可点击行内倒计时胶囊
     await page.locator('.recipe-card-grid').getByText('湘味小炒鸡').click()
+    await expect(page.getByText('用料（1 碗）')).toBeVisible()
     await expect(page.getByText('大火', { exact: true })).toBeVisible()
     await expect(page.getByText('大火转小火', { exact: true })).toBeVisible()
 

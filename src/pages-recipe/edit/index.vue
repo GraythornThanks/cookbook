@@ -185,19 +185,19 @@ function goTagManager() {
 }
 
 function fillSampleMemo() {
-  rawMemo.value = `# 柱侯酱焖牛腩
-主料：
-牛腩 600g切块
-配料：
-白萝卜 1根滚刀块、姜片 5片
-香料：
-八角 1颗、桂皮 1小段、香叶 2片
+  rawMemo.value = `# 农家辣椒炒肉
+碗 1：
+五花肉 切薄片
+碗 2：
+螺丝椒 拍松滚刀切
+碗 3：
+大蒜 拍碎、豆豉
 调料：
-柱侯酱 2大勺、蚝油 1勺、生抽 1勺、冰糖 4颗
+食盐、白糖、鸡粉、生抽、蚝油、老抽
 做法：
-1. 牛腩冷水下锅加姜片料酒焯水 5 分钟捞出洗净
-2. 热锅炒香姜片香料，下牛腩与调料翻炒均匀，加热水慢炖 50 分钟
-3. 下入白萝卜继续焖煮 15 分钟大火收汁即可`
+1. 【中火】起锅下五花肉煸炒出油脂至边缘微焦
+2. 【大火】下入螺丝椒并撒少许底盐按压煸出虎皮，再下拍蒜与豆豉炒香
+3. 【大火】调入白糖、鸡粉、生抽、蚝油与少许老抽，猛火翻炒挂匀出锅`
 }
 
 function applyParsedMemo() {
@@ -320,7 +320,10 @@ function removeBatchCard(bIdx: number) {
   batchCards.value.splice(bIdx, 1)
 }
 
-const BATCH_NAME_PRESETS = ['主料', '配料', '香料', '调料', '可选'] as const
+const BATCH_NAME_PRESETS = ['腌肉', '料汁', '粉浆', '香料', '调料'] as const
+const editBowlCount = computed(() =>
+  batchCards.value.filter(b => b.name.trim() !== '调料').length,
+)
 
 const batchSort = useDragSort({
   selector: '.batch-drag-item',
@@ -424,13 +427,25 @@ function formatTimerHint(sec: number | ''): string {
 }
 
 function collectNormalizedParts() {
+  let bowlSeq = 0
   const validBatches: IngredientBowl[] = batchCards.value
-    .map((b, idx) => ({
+    .map(b => ({
       id: b.uid,
-      name: b.name.trim() || `材料 ${idx + 1}`,
+      rawName: b.name.trim(),
       items: b.items.map(it => it.text.trim()).filter(Boolean),
     }))
     .filter(b => b.items.length > 0)
+    .map((b) => {
+      if (b.rawName === '调料') {
+        return { id: b.id, name: '调料', items: b.items }
+      }
+      bowlSeq += 1
+      return {
+        id: b.id,
+        name: b.rawName || `碗 ${bowlSeq}`,
+        items: b.items,
+      }
+    })
 
   const validSteps: RecipeStep[] = stepCards.value
     .map(c => ({
@@ -893,7 +908,9 @@ async function saveRecipeForm(asDraft = false) {
     <!-- 区域二：分批材料卡片组 -->
     <view class="flex flex-col gap-3.5">
       <view class="flex items-center justify-between px-1">
-        <text class="text-base font-bold text-ink">用料（{{ batchCards.length }}）</text>
+        <text class="text-base font-bold text-ink">
+          {{ editBowlCount > 0 ? `用料（${editBowlCount} 碗）` : '用料' }}
+        </text>
       </view>
 
       <view

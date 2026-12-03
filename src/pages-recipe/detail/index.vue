@@ -5,6 +5,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
 import StepFlowArrow from '@/components/StepFlowArrow.vue'
 import StepHeatBadge from '@/components/StepHeatBadge.vue'
+import { countPrepBowls } from '@/core/parser'
 import { buildStepSegments } from '@/core/timerTokens'
 import { useAuthStore } from '@/stores/auth'
 import { useKitchenStore } from '@/stores/kitchen'
@@ -22,14 +23,15 @@ const recipeId = ref('')
 const recipe = computed(() => recipeStore.getById(recipeId.value))
 const recipeNote = computed(() => recipe.value?.note || recipe.value?.pinnedTip || '')
 const batches = computed(() => recipe.value?.ingredientBowls || [])
+const prepBowlCount = computed(() => countPrepBowls(batches.value))
 
 const batchLabelWidth = computed(() => {
   const maxLen = batches.value.reduce((max, b, idx) => {
-    const text = b.name || `材料 ${idx + 1}`
-    return Math.max(max, text.length)
-  }, 3)
-  const clamped = Math.min(Math.max(maxLen, 3), 6)
-  return `${clamped * 15 + 16}px`
+    const text = b.name || `碗 ${idx + 1}`
+    return Math.max(max, text.replace(/\s+/g, '').length + (text.includes(' ') ? 0.5 : 0))
+  }, 2)
+  const clamped = Math.min(Math.max(maxLen, 2), 6)
+  return `${(clamped + 1.4).toFixed(2)}em`
 })
 
 function syncNavTitle() {
@@ -198,7 +200,9 @@ async function handleMarkCompleted() {
     <!-- 食材用料：宽松大字卡片 -->
     <view v-if="batches.length > 0" class="mb-5">
       <view class="flex items-center justify-between px-1 mb-2.5">
-        <text class="text-base font-bold text-ink">用料（{{ batches.length }}）</text>
+        <text class="text-base font-bold text-ink">
+          {{ prepBowlCount > 0 ? `用料（${prepBowlCount} 碗）` : '用料' }}
+        </text>
       </view>
 
       <view class="flex flex-col gap-2.5">
@@ -208,11 +212,18 @@ async function handleMarkCompleted() {
           class="bg-white rounded-2xl px-4 py-3.5 shadow-sm border border-gray-100 flex items-start gap-3"
         >
           <view
-            class="shrink-0 pt-0.5 text-left"
-            :style="{ width: batchLabelWidth }"
+            class="shrink-0 pt-0.5 text-sm"
+            :style="{ minWidth: batchLabelWidth }"
           >
-            <text class="inline-block w-full text-left bg-brandLight text-brand text-sm font-bold px-2.5 py-1 rounded-lg box-border">
-              {{ batch.name || `材料 ${bIdx + 1}` }}
+            <text
+              class="inline-block w-full text-center whitespace-nowrap text-sm font-bold px-2.5 py-1 rounded-lg box-border"
+              :class="
+                batch.name.trim() === '调料'
+                  ? 'bg-amber-50 text-amber-800 border border-amber-200/70'
+                  : 'bg-brandLight text-brand'
+              "
+            >
+              {{ batch.name || `碗 ${bIdx + 1}` }}
             </text>
           </view>
 
