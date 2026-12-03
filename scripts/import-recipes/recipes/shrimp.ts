@@ -3,7 +3,6 @@ import { defineRecipe } from '../define'
 /** 来源笔记：🦐.md —— 虾（按真实备菜装碗 + 调料仅列名称拿取 + 步骤直奔开火） */
 export const SHRIMP = [
   defineRecipe('r-gan-guo-xia', '干锅香辣虾', {
-    sig: true,
     tags: ['🦐 虾'],
     bowls: [
       ['', ['鲜虾 剪须开背去虾线控干']],
@@ -19,7 +18,6 @@ export const SHRIMP = [
   }),
 
   defineRecipe('r-qing-lu-sun-chao-feng-wei-xia-ren', '青芦笋炒凤尾虾仁', {
-    sig: true,
     tags: ['🦐 虾', '🥬 素菜'],
     note: '虾仁切忌沸水久煮变老，水开下锅立刻关火浸泡 1 分钟利用余温浸熟最嫩滑。',
     bowls: [
@@ -37,7 +35,6 @@ export const SHRIMP = [
   }),
 
   defineRecipe('r-xian-dan-huang-ju-xia', '咸蛋黄焗大虾', {
-    sig: true,
     tags: ['🦐 虾', '🍟 炸物'],
     bowls: [
       ['', ['咸蛋黄 3-4个']],
@@ -53,7 +50,6 @@ export const SHRIMP = [
   }),
 
   defineRecipe('r-chi-you-huang-da-xia', '豉油皇大虾', {
-    sig: true,
     tags: ['🦐 虾'],
     bowls: [
       ['', ['鲜大虾 剪须挑虾线彻底擦干']],

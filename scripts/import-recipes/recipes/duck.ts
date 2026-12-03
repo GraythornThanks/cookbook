@@ -3,7 +3,6 @@ import { defineRecipe } from '../define'
 /** 来源笔记：🦆.md —— 鸭肉（按真实备菜装碗 + 调料仅列名称拿取 + 步骤直奔开火） */
 export const DUCK = [
   defineRecipe('r-zi-su-men-ya', '紫苏焖鸭', {
-    sig: true,
     tags: ['🦆 鸭肉'],
     note: '当前按 1 份（500g 鸭 + 150g 紫苏）标准量整理；若做 3 倍聚餐大份（1.5kg 鸭 + 450g 紫苏），香料与调味按笔记调整为：香叶 10片、八角 4个、黄豆酱 1.5勺、柱侯酱 1.5勺、啤酒 500ml、生抽 3勺、冰糖 1勺、蚝油 1勺、鸡粉 1.5勺。',
     bowls: [
@@ -23,7 +22,6 @@ export const DUCK = [
   }),
 
   defineRecipe('r-pi-jiu-ya', '家常啤酒鸭', {
-    sig: true,
     tags: ['🦆 鸭肉'],
     bowls: [
       ['', ['麻鸭 500g 剁中块']],
@@ -43,7 +41,6 @@ export const DUCK = [
   }),
 
   defineRecipe('r-pi-jiu-ya-cun-lu-ban', '啤酒鸭村驴版', {
-    sig: true,
     tags: ['🦆 鸭肉'],
     note: '全程纯用 1000ml 啤酒焖制，不加一滴水。',
     bowls: [

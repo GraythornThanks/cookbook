@@ -3,7 +3,6 @@ import { defineRecipe } from '../define'
 /** 来源笔记：🐸.md —— 牛蛙（按真实备菜装碗 + 调料仅列名称拿取 + 步骤直奔开火） */
 export const FROG = [
   defineRecipe('r-pao-jiao-niu-wa', '泡椒牛蛙', {
-    sig: true,
     tags: ['🐸 牛蛙'],
     bowls: [
       ['腌蛙', ['牛蛙 洗净剁块', '食盐 1/3调味勺', '鸡粉 1/3调味勺']],

@@ -3,7 +3,6 @@ import { defineRecipe } from '../define'
 /** 来源笔记：🥬.md —— 素菜与豆蛋小炒（按真实备菜装碗 + 调料仅列名称拿取 + 步骤直奔开火） */
 export const VEGGIE = [
   defineRecipe('r-cai-xin', '蒜香猪油炒菜心', {
-    sig: true,
     tags: ['🥬 素菜'],
     bowls: [
       ['', ['大蒜 4-6粒 拍碎']],
@@ -18,7 +17,6 @@ export const VEGGIE = [
   }),
 
   defineRecipe('r-xia-jiang-kong-xin-cai', '虾酱空心菜', {
-    sig: true,
     tags: ['🥬 素菜'],
     bowls: [
       ['', ['空心菜 择洗干净']],
@@ -33,7 +31,6 @@ export const VEGGIE = [
   }),
 
   defineRecipe('r-shou-si-bao-cai', '手撕包菜', {
-    sig: true,
     tags: ['🥬 素菜'],
     bowls: [
       ['', ['花椒']],
@@ -51,7 +48,6 @@ export const VEGGIE = [
   }),
 
   defineRecipe('r-hao-you-sheng-cai', '蚝油生菜', {
-    sig: true,
     tags: ['🥬 素菜'],
     bowls: [
       ['', ['生菜 洗净']],
@@ -65,7 +61,6 @@ export const VEGGIE = [
   }),
 
   defineRecipe('r-qing-chao-ou-pian', '清炒藕片', {
-    sig: true,
     tags: ['🥬 素菜'],
     bowls: [
       ['', ['生姜 切薄片']],
@@ -79,7 +74,6 @@ export const VEGGIE = [
   }),
 
   defineRecipe('r-jian-dan', '家常香煎蛋饼', {
-    sig: true,
     tags: ['🥬 素菜'],
     note: '配料可按时令任选葱花、青椒碎、韭菜碎、香椿碎或紫苏碎。',
     bowls: [
@@ -100,7 +94,6 @@ export const VEGGIE = [
   }),
 
   defineRecipe('r-shao-dou-fu', '家常烧豆腐', {
-    sig: true,
     tags: ['🥬 素菜'],
     bowls: [
       ['', ['老豆腐 切块']],
@@ -118,7 +111,6 @@ export const VEGGIE = [
   }),
 
   defineRecipe('r-shou-bai-lao-dou-fu', '手掰老豆腐', {
-    sig: true,
     tags: ['🥬 素菜', '🥣 汤羹'],
     bowls: [
       ['', ['鸡蛋 1个']],
@@ -135,7 +127,6 @@ export const VEGGIE = [
   }),
 
   defineRecipe('r-zi-su-qiu-kui-dou-fu-bao', '紫苏秋葵豆腐煲', {
-    sig: true,
     tags: ['🥬 素菜'],
     bowls: [
       ['', ['老豆腐 切块']],
@@ -151,7 +142,6 @@ export const VEGGIE = [
   }),
 
   defineRecipe('r-xia-mi-xiao-chao-huang', '虾米小炒皇', {
-    sig: true,
     tags: ['🥬 素菜', '🦐 虾'],
     bowls: [
       ['', ['大蒜 拍碎', '虾米']],
@@ -166,7 +156,6 @@ export const VEGGIE = [
   }),
 
   defineRecipe('r-hong-shao-dong-gua', '红烧冬瓜', {
-    sig: true,
     tags: ['🥬 素菜'],
     bowls: [
       ['', ['冬瓜 去皮切厚薄均匀片块']],
@@ -182,7 +171,6 @@ export const VEGGIE = [
   }),
 
   defineRecipe('r-bai-yu-si-gua', '蒜蓉白玉丝瓜', {
-    sig: true,
     tags: ['🥬 素菜'],
     bowls: [
       ['', ['白玉丝瓜 去皮切滚刀块（或肉丝瓜）']],
@@ -196,7 +184,6 @@ export const VEGGIE = [
   }),
 
   defineRecipe('r-gan-guo-qiu-kui', '干锅秋葵', {
-    sig: true,
     tags: ['🥬 素菜'],
     bowls: [
       ['', ['虾米']],

@@ -3,7 +3,6 @@ import { defineRecipe } from '../define'
 /** 来源笔记：🥣.md —— 汤羹（按真实备菜装碗 + 调料仅列名称拿取 + 步骤直奔开火） */
 export const SOUP = [
   defineRecipe('r-la-bai-cai-nen-dou-fu-tang', '辣白菜嫩豆腐汤', {
-    sig: true,
     tags: ['🥣 汤羹', '🐷 猪肉', '🥬 素菜'],
     bowls: [
       ['', ['五花肉 150g 切薄片']],
@@ -25,7 +24,6 @@ export const SOUP = [
   }),
 
   defineRecipe('r-yu-mi-pai-gu-tang', '玉米排骨汤', {
-    sig: true,
     tags: ['🥣 汤羹', '🐷 猪肉'],
     note: '冷冻排骨需先焯水或延长浸泡时间；也可先将排骨微煎，下姜片与黄酒大火煸十几秒后再冲清水慢炖。',
     bowls: [

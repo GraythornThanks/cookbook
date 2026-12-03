@@ -3,7 +3,6 @@ import { defineRecipe } from '../define'
 /** 来源笔记：🐮.md —— 牛肉（按真实备菜装碗 + 调料仅列名称拿取 + 步骤直奔开火） */
 export const BEEF = [
   defineRecipe('r-xiao-chao-huang-niu-rou', '小炒黄牛肉', {
-    sig: true,
     tags: ['🐮 牛肉'],
     bowls: [
       ['腌肉', ['牛肉 200g 逆纹切薄片', '食盐 1/3勺', '鸡粉 1/3勺', '小苏打 1/3勺', '淀粉 1满勺（抓匀淋油封住）']],
@@ -19,7 +18,6 @@ export const BEEF = [
   }),
 
   defineRecipe('r-jie-lan-niu-liu', '芥兰炒牛柳', {
-    sig: true,
     tags: ['🐮 牛肉', '🥬 素菜'],
     bowls: [
       ['腌肉', ['牛肉 100g 切条（加盐、鸡粉、小苏打、淀粉抓匀后封油）']],
@@ -35,7 +33,6 @@ export const BEEF = [
   }),
 
   defineRecipe('r-shui-zhu-niu-rou', '川味水煮牛肉', {
-    sig: true,
     tags: ['🐮 牛肉'],
     bowls: [
       ['腌肉', ['牛肉 切大片', '食盐 1/4勺', '鸡粉 1/4勺', '小苏打 1/4勺', '淀粉 1勺（抓匀淋油封住）']],
@@ -52,7 +49,6 @@ export const BEEF = [
   }),
 
   defineRecipe('r-ku-gua-chao-niu-rou', '豉汁苦瓜炒牛肉', {
-    sig: true,
     tags: ['🐮 牛肉', '🥬 素菜'],
     bowls: [
       ['腌肉', ['牛肉 切片', '食盐 1/3勺', '鸡粉 1/3勺', '小苏打 1/3勺', '玉米淀粉 1满勺（分次打水抓匀封油）']],
@@ -69,7 +65,6 @@ export const BEEF = [
   }),
 
   defineRecipe('r-ma-po-dou-fu', '牛肉麻婆豆腐', {
-    sig: true,
     tags: ['🐮 牛肉', '🥬 素菜'],
     note: '务必选用南豆腐（嫩老适中），不可用易碎的内酯豆腐。',
     bowls: [
@@ -89,7 +84,6 @@ export const BEEF = [
   }),
 
   defineRecipe('r-jiu-hong-hei-jiao-niu-rou-li', '酒红黑椒牛肉粒', {
-    sig: true,
     tags: ['🐮 牛肉'],
     note: '选肉部位推荐优先级：雪花牛肉 > 吊龙 > 牛里脊。',
     bowls: [
@@ -116,7 +110,6 @@ export const BEEF = [
   }),
 
   defineRecipe('r-qing-hua-jiao-niu-rou-li', '青花椒爆牛肉粒', {
-    sig: true,
     tags: ['🐮 牛肉'],
     bowls: [
       [
@@ -142,7 +135,6 @@ export const BEEF = [
   }),
 
   defineRecipe('r-suan-cai-niu-rou', '酸菜小炒牛肉', {
-    sig: true,
     tags: ['🐮 牛肉'],
     bowls: [
       ['腌肉', ['牛肉 200g 切片', '食盐 1/3勺', '鸡粉 1/3勺', '小苏打 1/3勺', '淀粉 1勺（打水抓匀）']],
@@ -158,7 +150,6 @@ export const BEEF = [
   }),
 
   defineRecipe('r-fan-qie-tu-dou-niu-nan', '番茄土豆炖牛腩', {
-    sig: true,
     tags: ['🐮 牛肉', '🥣 汤羹'],
     note: '喜欢更软糯口感可将第一轮高压锅上汽时间调至 9 分钟。',
     bowls: [
@@ -176,7 +167,6 @@ export const BEEF = [
   }),
 
   defineRecipe('r-jiang-xiang-luo-bo-niu-nan', '柱侯酱香萝卜牛腩', {
-    sig: true,
     tags: ['🐮 牛肉'],
     bowls: [
       ['', ['牛腩 500g 切中块']],
@@ -193,7 +183,6 @@ export const BEEF = [
   }),
 
   defineRecipe('r-tu-dou-niu-nan', '黄豆酱香土豆牛腩', {
-    sig: true,
     tags: ['🐮 牛肉'],
     note: '黄心土豆切块后不要长时间泡水，保留淀粉炖出来才绵软起沙不黏糊。',
     bowls: [
@@ -211,7 +200,6 @@ export const BEEF = [
   }),
 
   defineRecipe('r-jiang-xiang-niu-jian', '酱香卤牛腱', {
-    sig: true,
     tags: ['🐮 牛肉'],
     bowls: [
       ['', ['牛腱子 2000g（解冻洗净）']],
@@ -226,7 +214,6 @@ export const BEEF = [
   }),
 
   defineRecipe('r-qing-dun-niu-lei-tiao', '清炖牛肋条配东北苏子酱', {
-    sig: true,
     tags: ['🐮 牛肉', '🥣 汤羹', '🥫 酱料'],
     bowls: [
       ['', ['牛肋条 1500g（泡净血水）']],

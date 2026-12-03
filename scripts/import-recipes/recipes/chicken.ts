@@ -3,7 +3,6 @@ import { defineRecipe } from '../define'
 /** 来源笔记：🐔.md —— 鸡肉（按真实备菜装碗 + 调料仅列名称拿取 + 步骤直奔开火） */
 export const CHICKEN = [
   defineRecipe('r-sha-jiang-ji-bao', '沙姜鸡煲', {
-    sig: true,
     tags: ['🐔 鸡肉'],
     bowls: [
       ['腌肉', ['鸡肉 剁块（加盐、淀粉、鸡粉抓拌均匀后淋油封住）']],
@@ -20,7 +19,6 @@ export const CHICKEN = [
   }),
 
   defineRecipe('r-san-bei-ji', '台式三杯鸡', {
-    sig: true,
     tags: ['🐔 鸡肉'],
     bowls: [
       ['腌肉', ['鸡肉 剁块', '食盐 1/3勺', '鸡粉 1/3勺', '小苏打 1/3勺', '淀粉 1大勺', '老抽 上色']],
@@ -37,7 +35,6 @@ export const CHICKEN = [
   }),
 
   defineRecipe('r-xiang-wei-xiao-chao-ji', '湘味小炒鸡', {
-    sig: true,
     tags: ['🐔 鸡肉'],
     bowls: [
       ['腌肉', ['文昌鸡 半只 剁小块', '食盐 1/4勺', '鸡粉 1/4勺', '淀粉 1大勺（抓拌均匀）']],
@@ -52,7 +49,6 @@ export const CHICKEN = [
   }),
 
   defineRecipe('r-lin-yi-chao-ji', '临沂炒鸡', {
-    sig: true,
     tags: ['🐔 鸡肉'],
     bowls: [
       ['', ['生姜 大量切大片']],
@@ -70,7 +66,6 @@ export const CHICKEN = [
   }),
 
   defineRecipe('r-lin-yi-chao-ji-cun-lu-ban', '临沂炒鸡村驴版', {
-    sig: true,
     tags: ['🐔 鸡肉'],
     bowls: [
       ['', ['生姜 大量切片']],
@@ -88,7 +83,6 @@ export const CHICKEN = [
   }),
 
   defineRecipe('r-ji-gong-bao', '重庆鸡公煲', {
-    sig: true,
     tags: ['🐔 鸡肉'],
     note: '吃完鸡肉若想涮配菜，可直接加开水煮沸后下入配菜焖熟。',
     bowls: [
@@ -121,7 +115,6 @@ export const CHICKEN = [
   }),
 
   defineRecipe('r-ze-ze-chong-cao-hua-ji-bao', '啫啫虫草花鸡煲', {
-    sig: true,
     tags: ['🐔 鸡肉'],
     bowls: [
       ['腌肉', ['鸡肉 500g（大骨剁小块洗净控水）', '食盐 1/3调味勺', '鸡粉 1/3调味勺', '淀粉 1满勺']],
@@ -138,7 +131,6 @@ export const CHICKEN = [
   }),
 
   defineRecipe('r-gong-bao-ji-ding', '宫保鸡丁', {
-    sig: true,
     tags: ['🐔 鸡肉'],
     bowls: [
       ['腌肉', ['鸡肉 切丁', '食盐 1/3勺', '鸡粉 1/3勺', '小苏打 1/3勺', '淀粉 1大勺', '老抽 上色（淋油封住）']],
@@ -155,7 +147,6 @@ export const CHICKEN = [
   }),
 
   defineRecipe('r-kou-shui-ji', '川味口水鸡', {
-    sig: true,
     tags: ['🐔 鸡肉'],
     bowls: [
       ['', ['鸡腿', '生姜 3片']],
@@ -171,7 +162,6 @@ export const CHICKEN = [
   }),
 
   defineRecipe('r-huang-men-ji', '酱香黄焖鸡', {
-    sig: true,
     tags: ['🐔 鸡肉'],
     note: '配菜除土豆外，也可按喜好搭配油豆腐、金针菇或出锅前烫青菜。',
     bowls: [

@@ -19,7 +19,7 @@ export type StepInput =
 
 export interface RecipeInput {
   tags?: readonly string[]
-  /** 笔记标题带 ✅（做过且验证过）→ 招牌菜 */
+  /** 是否标为招牌菜（默认 false；原笔记 ✅ 仅代表菜谱已写完，即非草稿） */
   sig?: boolean
   /** 内容明显不完整 → 暂存草稿（不进入点菜池 / 冰箱配菜） */
   draft?: boolean

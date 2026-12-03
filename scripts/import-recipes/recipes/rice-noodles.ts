@@ -3,7 +3,6 @@ import { defineRecipe } from '../define'
 /** 来源笔记：🍚.md —— 主食（按真实备菜装碗 + 调料仅列名称拿取 + 步骤直奔开火） */
 export const RICE_NOODLES = [
   defineRecipe('r-dan-chao-fan', '蛋炒饭', {
-    sig: true,
     tags: ['🍚 主食'],
     bowls: [
       ['', ['隔夜米饭 提前冷冻后取出', '鸡蛋 打入米饭抓拌裹匀']],
@@ -19,7 +18,6 @@ export const RICE_NOODLES = [
   }),
 
   defineRecipe('r-xo-jiang-hai-xian-chao-fan', 'XO酱海鲜炒饭', {
-    sig: true,
     tags: ['🍚 主食', '🦐 虾'],
     bowls: [
       ['', ['黑虎虾 200g 切粒', '鱿鱼 100g 切段']],
@@ -37,7 +35,6 @@ export const RICE_NOODLES = [
   }),
 
   defineRecipe('r-tai-shi-bo-luo-chao-fan', '泰式菠萝炒饭', {
-    sig: true,
     tags: ['🍚 主食', '🦐 虾'],
     bowls: [
       ['', ['虾仁']],
@@ -55,7 +52,6 @@ export const RICE_NOODLES = [
   }),
 
   defineRecipe('r-bao-zai-fan', '广式腊味煲仔饭', {
-    sig: true,
     tags: ['🍚 主食'],
     bowls: [
       ['', ['泰国香米 提前泡水2小时以上（或五常大米）']],
@@ -74,7 +70,6 @@ export const RICE_NOODLES = [
   }),
 
   defineRecipe('r-chao-mi-fen', '家常炒米粉', {
-    sig: true,
     tags: ['🍚 主食'],
     bowls: [
       ['', ['新竹米粉 提前泡水2小时沥干', '鸡蛋']],
@@ -92,7 +87,6 @@ export const RICE_NOODLES = [
   }),
 
   defineRecipe('r-gan-chao-niu-he', '干炒牛河', {
-    sig: true,
     tags: ['🍚 主食', '🐮 牛肉'],
     bowls: [
       ['腌肉', ['牛肉 逆纹切片', '食盐 1/3勺', '鸡粉 1/3勺', '小苏打 1/3勺', '淀粉 1大勺（分次加水抓匀上浆）']],

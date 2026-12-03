@@ -3,7 +3,6 @@ import { defineRecipe } from '../define'
 /** 来源笔记：🐟.md —— 鱼（按真实备菜装碗 + 调料仅列名称拿取 + 步骤直奔开火） */
 export const FISH = [
   defineRecipe('r-jia-shao-dai-yu', '家烧带鱼', {
-    sig: true,
     tags: ['🐟 鱼'],
     bowls: [
       ['', ['带鱼 处理干净切段沥干（鱼身薄拍干淀粉）']],
@@ -19,7 +18,6 @@ export const FISH = [
   }),
 
   defineRecipe('r-jiang-cong-ju-cui-wan', '姜葱焗脆鲩', {
-    sig: true,
     tags: ['🐟 鱼'],
     bowls: [
       ['腌鱼', ['脆鲩鱼肉 200g 切大薄片', '食盐 1/3勺', '鸡粉 1/3勺', '淀粉 1满勺', '白胡椒粉 去腥', '花雕酒 去腥']],
@@ -35,7 +33,6 @@ export const FISH = [
   }),
 
   defineRecipe('r-suan-cai-yu', '老坛酸菜鱼', {
-    sig: true,
     tags: ['🐟 鱼', '🥣 汤羹'],
     bowls: [
       ['', ['鲜鱼 1条 取鱼头鱼骨斩块']],
@@ -54,7 +51,6 @@ export const FISH = [
   }),
 
   defineRecipe('r-hong-shao-lu-yu', '家常红烧鲈鱼', {
-    sig: true,
     tags: ['🐟 鱼'],
     bowls: [
       ['', ['鲈鱼 1条（单面改花刀，表面薄抹干淀粉）']],
@@ -71,7 +67,6 @@ export const FISH = [
   }),
 
   defineRecipe('r-ze-ze-yu-tou-bao', '生焗啫啫鱼头煲', {
-    sig: true,
     tags: ['🐟 鱼'],
     bowls: [
       [
@@ -101,7 +96,6 @@ export const FISH = [
   }),
 
   defineRecipe('r-duo-jiao-yu-tou', '湘味剁椒鱼头', {
-    sig: true,
     tags: ['🐟 鱼'],
     bowls: [
       ['腌鱼', ['鳙鱼头 700g（对半剖开改刀）', '食盐 1/3调味勺', '米酒 去腥抹匀']],

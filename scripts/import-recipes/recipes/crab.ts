@@ -3,7 +3,6 @@ import { defineRecipe } from '../define'
 /** 来源笔记：🦀.md —— 螃蟹（按真实备菜装碗 + 调料仅列名称拿取 + 步骤直奔开火） */
 export const CRAB = [
   defineRecipe('r-xiang-la-xie', '香辣蟹', {
-    sig: true,
     tags: ['🦀 蟹'],
     bowls: [
       ['', ['螃蟹 刷净揭盖去腮斩块（保留蟹壳，切口沾干淀粉锁鲜）']],
@@ -18,7 +17,6 @@ export const CRAB = [
   }),
 
   defineRecipe('r-xo-jiang-xie-rou-fen-si-bao', 'XO酱蟹肉粉丝煲', {
-    sig: true,
     tags: ['🦀 蟹', '🍚 主食'],
     bowls: [
       ['', ['膏蟹 1只 洗净']],

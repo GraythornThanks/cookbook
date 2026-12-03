@@ -3,7 +3,6 @@ import { defineRecipe } from '../define'
 /** 来源笔记：🍟.md —— 炸物与香酥煲类（按真实备菜装碗 + 调料仅列名称拿取 + 步骤直奔开火） */
 export const FRIED = [
   defineRecipe('r-tian-fu-luo', '蔬菜天妇罗', {
-    sig: true,
     tags: ['🍟 炸物', '🥬 素菜'],
     bowls: [
       ['', ['秋葵 4-5根 洗净', '芦笋 切段', '胡萝卜 半根 切段']],
@@ -17,7 +16,6 @@ export const FRIED = [
   }),
 
   defineRecipe('r-bing-chuan-qie-zi', '冰川茄子', {
-    sig: true,
     tags: ['🍟 炸物', '🥬 素菜'],
     bowls: [
       ['', ['茄子 去皮去瓤纵切八瓣再切小菱形块']],
@@ -33,7 +31,6 @@ export const FRIED = [
   }),
 
   defineRecipe('r-fan-qie-zhi-cui-pi-dou-fu', '番茄汁脆皮豆腐', {
-    sig: true,
     tags: ['🍟 炸物', '🥬 素菜'],
     note: '蘸料配泰式甜辣酱食用。',
     bowls: [
@@ -47,7 +44,6 @@ export const FRIED = [
   }),
 
   defineRecipe('r-jiao-yan-niu-wa', '椒盐牛蛙', {
-    sig: true,
     tags: ['🍟 炸物', '🐸 牛蛙'],
     note: '牛蛙不能腌太久，否则容易出水脱浆，务必现腌现炸。',
     bowls: [
@@ -64,7 +60,6 @@ export const FRIED = [
   }),
 
   defineRecipe('r-guo-bao-rou', '老式锅包肉', {
-    sig: true,
     tags: ['🍟 炸物', '🐷 猪肉'],
     bowls: [
       ['腌肉', ['猪里脊 350g 切稍厚大片', '食盐 1/3调味勺', '小苏打 1/3调味勺', '花雕酒 1/4盖']],
@@ -80,7 +75,6 @@ export const FRIED = [
   }),
 
   defineRecipe('r-zhu-ti-feng-zhua-bao', '猪蹄凤爪煲', {
-    sig: true,
     tags: ['🐷 猪肉', '🐔 鸡肉'],
     bowls: [
       ['', ['凤爪 400g 剪指甲（抓老抽上色晾干）']],
@@ -98,7 +92,6 @@ export const FRIED = [
   }),
 
   defineRecipe('r-ya-qian-niu-rou', '干香牙签牛肉', {
-    sig: true,
     tags: ['🍟 炸物', '🐮 牛肉'],
     bowls: [
       [
@@ -126,7 +119,6 @@ export const FRIED = [
   }),
 
   defineRecipe('r-suan-xiang-ji-chi', '蒜香脆皮鸡翅', {
-    sig: true,
     tags: ['🍟 炸物', '🐔 鸡肉'],
     bowls: [
       [
@@ -150,7 +142,6 @@ export const FRIED = [
   }),
 
   defineRecipe('r-la-zi-ji', '川味辣子鸡', {
-    sig: true,
     tags: ['🍟 炸物', '🐔 鸡肉'],
     bowls: [
       ['腌肉', ['鸡肉 剁小丁块', '食盐 半勺', '鸡粉 半勺', '淀粉 2大勺', '面粉 3勺', '辣椒粉 1.5勺']],
@@ -166,7 +157,6 @@ export const FRIED = [
   }),
 
   defineRecipe('r-jiao-ma-la-zi-ji-chi', '椒麻辣子鸡翅', {
-    sig: true,
     tags: ['🍟 炸物', '🐔 鸡肉'],
     bowls: [
       [
@@ -192,7 +182,6 @@ export const FRIED = [
   }),
 
   defineRecipe('r-feng-zhua-ming-xia-bao', '凤爪明虾煲', {
-    sig: true,
     tags: ['🐔 鸡肉', '🦐 虾'],
     bowls: [
       ['', ['凤爪 800g 剪指甲控干']],

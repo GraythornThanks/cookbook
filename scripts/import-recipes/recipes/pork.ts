@@ -3,7 +3,6 @@ import { defineRecipe } from '../define'
 /** 来源笔记：🐷.md —— 猪肉（按真实备菜装碗 + 调料仅列名称拿取 + 步骤直奔开火） */
 export const PORK = [
   defineRecipe('r-la-jiao-chao-rou', '农家辣椒炒肉', {
-    sig: true,
     tags: ['🐷 猪肉'],
     bowls: [
       ['', ['五花肉 切薄片']],
@@ -19,7 +18,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-qing-jiao-rou-si', '青椒炒肉丝', {
-    sig: true,
     tags: ['🐷 猪肉'],
     bowls: [
       ['腌肉', ['猪肉 切丝', '食盐 1/4调味勺', '鸡粉 1/4调味勺', '小苏打 1/4调味勺', '淀粉 1勺（抓匀后淋油封住）']],
@@ -33,7 +31,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-nong-jia-yi-wan-xiang', '农家一碗香', {
-    sig: true,
     tags: ['🐷 猪肉'],
     bowls: [
       ['', ['鸡蛋 打散成均匀蛋液']],
@@ -49,7 +46,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-tu-dou-pian-chao-rou', '农家土豆片炒肉', {
-    sig: true,
     tags: ['🐷 猪肉', '🥬 素菜'],
     bowls: [
       ['', ['土豆 切片']],
@@ -68,7 +64,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-suan-dou-jiao-rou-mo', '酸豆角炒肉末', {
-    sig: true,
     tags: ['🐷 猪肉'],
     bowls: [
       ['', ['五花肉 1小块 剁末']],
@@ -85,7 +80,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-hu-luo-bo-chao-rou', '蒜苗胡萝卜炒五花肉', {
-    sig: true,
     tags: ['🐷 猪肉', '🥬 素菜'],
     bowls: [
       ['', ['胡萝卜 切片']],
@@ -102,7 +96,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-yu-xiang-qie-zi', '家常肉末茄子', {
-    sig: true,
     tags: ['🐷 猪肉', '🥬 素菜'],
     bowls: [
       ['', ['茄子 切条（抓干淀粉防吸油）']],
@@ -118,7 +111,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-bo-luo-gu-lu-rou', '菠萝咕噜肉', {
-    sig: true,
     tags: ['🐷 猪肉', '🍟 炸物'],
     bowls: [
       ['腌肉', ['梅花肉 切块（或猪里脊）', '食盐 1/3勺', '白酒 1/3瓶盖（抓匀去腥）']],
@@ -135,7 +127,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-ke-jia-niang-dou-fu', '客家酿豆腐', {
-    sig: true,
     tags: ['🐷 猪肉', '🥬 素菜'],
     bowls: [
       ['腌肉', ['猪肉末', '生姜 剁末', '食盐 半勺', '鸡粉 半勺', '淀粉 1.5勺（搅打上劲）']],
@@ -150,7 +141,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-suan-tai-rou-si', '蒜薹炒肉丝', {
-    sig: true,
     tags: ['🐷 猪肉', '🥬 素菜'],
     bowls: [
       ['腌肉', ['猪肉 切丝', '食盐 1g', '生抽 10g', '白胡椒粉 0.3g', '生姜 5g 切丝（抓黏后淋油封住）']],
@@ -165,7 +155,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-tang-cu-li-ji', '脆皮糖醋里脊', {
-    sig: true,
     tags: ['🐷 猪肉', '🍟 炸物'],
     bowls: [
       ['腌肉', ['猪里脊 切粗条', '食盐 1/3勺', '鸡粉 1/3勺', '小苏打 1/3勺（分次打水抓匀）']],
@@ -180,7 +169,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-mei-cai-kou-rou', '传统梅菜扣肉', {
-    sig: true,
     tags: ['🐷 猪肉'],
     bowls: [
       ['', ['五花肉 1大方块']],
@@ -196,7 +184,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-yu-xiang-rou-si', '川味鱼香肉丝', {
-    sig: true,
     tags: ['🐷 猪肉'],
     bowls: [
       ['腌肉', ['猪瘦肉 150g 切丝', '食盐 1/4勺', '鸡粉 1/4勺', '小苏打 1/4勺', '淀粉 1勺（慢慢加水抓至滑嫩）']],
@@ -213,7 +200,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-chi-zhi-zheng-pai-gu', '广式豉汁蒸排骨', {
-    sig: true,
     tags: ['🐷 猪肉'],
     bowls: [
       [
@@ -240,7 +226,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-jiang-shao-zhu-ti', '香辣酱烧猪蹄', {
-    sig: true,
     tags: ['🐷 猪肉'],
     bowls: [
       ['', ['猪蹄 斩大块']],
@@ -258,7 +243,6 @@ export const PORK = [
   }),
 
   defineRecipe('r-sha-jiang-zhu-shou', '广式沙姜猪手', {
-    sig: true,
     tags: ['🐷 猪肉'],
     bowls: [
       ['', ['猪手 500g']],

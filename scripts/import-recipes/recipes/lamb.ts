@@ -3,7 +3,6 @@ import { defineRecipe } from '../define'
 /** 来源笔记：🐑.md —— 羊肉（按真实备菜装碗 + 调料仅列名称拿取 + 步骤直奔开火） */
 export const LAMB = [
   defineRecipe('r-bao-yang-rou', '老北京爆羊肉', {
-    sig: true,
     tags: ['🐑 羊肉'],
     note: '参考来源：小红书 https://xhslink.cn/o/1AC0uuHeTC',
     bowls: [
@@ -18,7 +17,6 @@ export const LAMB = [
   }),
 
   defineRecipe('r-cong-bao-yang-rou', '葱爆羊肉', {
-    sig: true,
     tags: ['🐑 羊肉'],
     bowls: [
       ['腌肉', ['羊腿肉 150g 切薄片', '鸡粉 1/5勺', '小苏打 1/5勺', '花雕酒 半盖', '淀粉 半勺']],
@@ -35,7 +33,6 @@ export const LAMB = [
   }),
 
   defineRecipe('r-zi-ran-cui-pi-yang-rou', '孜然脆皮羊排', {
-    sig: true,
     tags: ['🐑 羊肉', '🍟 炸物'],
     bowls: [
       [
@@ -58,7 +55,6 @@ export const LAMB = [
   }),
 
   defineRecipe('r-hong-men-yang-rou', '红焖羊肉', {
-    sig: true,
     tags: ['🐑 羊肉'],
     bowls: [
       ['', ['羊排 1500g（或羊肉，泡水30分钟后厨房纸吸干）']],

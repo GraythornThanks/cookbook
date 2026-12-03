@@ -3,7 +3,6 @@ import { defineRecipe } from '../define'
 /** 来源笔记：🍥.md —— 贝螺（按真实备菜装碗 + 调料仅列名称拿取 + 步骤直奔开火） */
 export const SHELLFISH = [
   defineRecipe('r-zi-su-ding-luo', '紫苏钉螺', {
-    sig: true,
     tags: ['🍥 贝螺'],
     bowls: [
       ['', ['钉螺 洗净']],
