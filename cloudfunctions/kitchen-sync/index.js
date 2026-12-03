@@ -566,7 +566,10 @@ async function handleAction(payload, headerUid, headerSessionToken) {
       const titles = cleanEvents.map(e => e?.title).filter(Boolean).join(' ')
       const sec = await checkWechatContentSafety(titles, wxOpenid)
       if (!sec.pass) return { ok: false, message: sec.message }
+      state = (await loadState(true)) || state
       state.events = cleanEvents
+    } else {
+      state = (await loadState(true)) || state
     }
     if (payload.activeEventId !== undefined) {
       const nextId = String(payload.activeEventId || '')
@@ -599,6 +602,16 @@ async function handleAction(payload, headerUid, headerSessionToken) {
         list.unshift(item)
       }
       state.recipes = list
+      if (Array.isArray(item.tags) && item.tags.length > 0) {
+        const tagList = Array.isArray(state.tags) ? [...state.tags] : []
+        for (const rawTag of item.tags) {
+          const cleanTag = String(rawTag || '').trim()
+          if (cleanTag && cleanTag !== '全部' && cleanTag !== '招牌' && !tagList.includes(cleanTag)) {
+            tagList.push(cleanTag)
+          }
+        }
+        state.tags = tagList
+      }
       await saveState(state)
     }
     return { ok: true }
@@ -666,6 +679,7 @@ async function handleAction(payload, headerUid, headerSessionToken) {
       if (!sec.pass) return { ok: false, message: sec.message }
     }
 
+    state = (await loadState(true)) || state
     if (Array.isArray(payload.friendTaboos)) {
       state.friendTaboos = payload.friendTaboos
     }

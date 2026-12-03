@@ -245,7 +245,41 @@ class HybridKitchenRepository implements KitchenRepository {
     }
   }
 
+  private cloudWriteQueue: Promise<unknown> = Promise.resolve()
+
   private async callKitchenSync(
+    data: Record<string, unknown>,
+  ): Promise<Record<string, unknown> | null> {
+    const action = typeof data.action === 'string' ? data.action : ''
+    const isMutating =
+      action === 'upsertRecipe'
+      || action === 'deleteRecipe'
+      || action === 'pushRecipes'
+      || action === 'pushSpaceMeta'
+      || action === 'pushEvents'
+      || action === 'friendOrderMutate'
+      || action === 'rotateInviteToken'
+      || action === 'updatePasscode'
+
+    if (isMutating) {
+      const run = this.cloudWriteQueue.then(
+        () => this.executeKitchenSyncRequest(data),
+        () => this.executeKitchenSyncRequest(data),
+      )
+      this.cloudWriteQueue = run.then(
+        () => undefined,
+        () => undefined,
+      )
+      return run
+    }
+
+    if (action === 'pullAll') {
+      await this.cloudWriteQueue
+    }
+    return this.executeKitchenSyncRequest(data)
+  }
+
+  private async executeKitchenSyncRequest(
     data: Record<string, unknown>,
   ): Promise<Record<string, unknown> | null> {
     const clientUid = this.getOrCreateClientUid()

@@ -228,11 +228,10 @@ export const useRecipeStore = defineStore('recipe', () => {
       recipes.value.unshift(recipe)
     }
 
-    const tasks: Promise<unknown>[] = [repository.saveRecipe(recipe)]
+    await repository.saveRecipe(recipe)
     if (tagAdded) {
-      tasks.push(repository.saveTags(managedTags.value))
+      await repository.saveTags(managedTags.value)
     }
-    await Promise.all(tasks)
   }
 
   async function removeRecipe(id: string): Promise<void> {

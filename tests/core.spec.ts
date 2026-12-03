@@ -599,7 +599,7 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     await savePromise
   })
 
-  it('supports step heat annotations across options, memo parsing, Markdown export, and JSON backup', () => {
+  it('supports step heat annotations across options, memo parsing, Markdown export, and JSON backup', async () => {
     expect(STEP_HEAT_OPTIONS).toEqual(
       expect.arrayContaining(['大火', '中火', '小火', '大火转小火']),
     )
@@ -652,5 +652,20 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     const restored = parseBackupPayload(backupJson)
     expect(restored.ok).toBe(true)
     expect(restored.recipes[0].steps.map(s => s.heat)).toEqual(['大火', '大火转小火', '大火'])
+
+    // 验证新建标签并保存食谱后，标签池与菜谱分类同步生效
+    setActivePinia(createPinia())
+    const store = useRecipeStore()
+    await store.addManagedTag('🐔')
+    await store.upsertRecipe({
+      ...sampleRecipe,
+      id: 'xiang-chicken-1',
+      title: '湘味小炒鸡',
+      tags: ['🐔'],
+    })
+    expect(store.managedTags).toContain('🐔')
+    expect(store.getById('xiang-chicken-1')?.tags).toEqual(['🐔'])
+    store.handleTagClick('🐔')
+    expect(store.visibleRecipes.map(r => r.title)).toContain('湘味小炒鸡')
   })
 })

@@ -6,7 +6,7 @@ import StepFlowArrow from '@/components/StepFlowArrow.vue'
 import StepHeatBadge from '@/components/StepHeatBadge.vue'
 import { useDragSort } from '@/composables/useDragSort'
 import { deriveIngredientsFromBowls, extractTimerSeconds, parseRecipeText } from '@/core/parser'
-import { useRecipeStore } from '@/stores/recipe'
+import { matchesSelectedTags, useRecipeStore } from '@/stores/recipe'
 import { STEP_HEAT_OPTIONS, type IngredientBowl, type Recipe, type RecipeStep } from '@/types/domain'
 
 const recipeStore = useRecipeStore()
@@ -228,14 +228,67 @@ function toggleTag(tag: string) {
   }
 }
 
-async function addQuickTag() {
-  const clean = quickTagInput.value.trim()
-  if (!clean) return
-  await recipeStore.addManagedTag(clean)
-  if (!selectedTags.value.includes(clean)) {
-    selectedTags.value.push(clean)
-  }
+function commitPendingQuickTagSync(): boolean {
+  const raw = quickTagInput.value.trim()
+  if (!raw) return false
+  const parts = raw
+    .split(/[、，,/]+/)
+    .map(s => s.trim())
+    .filter(s => Boolean(s) && s !== '全部' && s !== '招牌')
   quickTagInput.value = ''
+  if (parts.length === 0) return false
+
+  let changed = false
+  for (const clean of parts) {
+    if (!selectedTags.value.includes(clean)) {
+      selectedTags.value.push(clean)
+      changed = true
+    }
+    void recipeStore.addManagedTag(clean)
+  }
+  return changed
+}
+
+function onQuickTagBlur(e: unknown) {
+  const val = (e as { detail?: { value?: unknown } } | null)?.detail?.value
+  if (typeof val === 'string') {
+    quickTagInput.value = val
+  }
+}
+
+async function addQuickTag() {
+  await nextTick()
+  commitPendingQuickTagSync()
+}
+
+async function toggleTagDropdown() {
+  if (showTagDropdown.value) {
+    await nextTick()
+    const committed = commitPendingQuickTagSync()
+    showTagDropdown.value = false
+    if (committed) {
+      if (autoSaveTimer) {
+        clearTimeout(autoSaveTimer)
+        autoSaveTimer = null
+      }
+      await performAutoSave(false)
+    }
+  } else {
+    showTagDropdown.value = true
+  }
+}
+
+async function confirmTagDropdown() {
+  await nextTick()
+  const committed = commitPendingQuickTagSync()
+  showTagDropdown.value = false
+  if (committed) {
+    if (autoSaveTimer) {
+      clearTimeout(autoSaveTimer)
+      autoSaveTimer = null
+    }
+    await performAutoSave(false)
+  }
 }
 
 function addBatchCard() {
@@ -472,6 +525,7 @@ function scheduleAutoSave() {
 }
 
 function flushAutoSaveNow() {
+  commitPendingQuickTagSync()
   if (autoSaveTimer) {
     clearTimeout(autoSaveTimer)
     autoSaveTimer = null
@@ -509,6 +563,7 @@ onBeforeUnmount(() => {
 })
 
 async function saveRecipeForm(asDraft = false) {
+  commitPendingQuickTagSync()
   if (autoSaveTimer) {
     clearTimeout(autoSaveTimer)
     autoSaveTimer = null
@@ -555,6 +610,12 @@ async function saveRecipeForm(asDraft = false) {
   autoSaveState.value = 'saved'
   lastSavedTime.value = formatNowClock()
   recipeStore.statusFilter = asDraft ? 'draft' : 'completed'
+  if (
+    (recipeStore.onlySignature && !payload.isSignature)
+    || !matchesSelectedTags(payload.tags, recipeStore.selectedFilterTags)
+  ) {
+    recipeStore.clearFilters()
+  }
   uni.showToast({
     title: asDraft ? '已暂存草稿' : isEditMode.value ? '已保存完成' : '已收入已完成菜谱',
     icon: 'success',
@@ -699,7 +760,7 @@ async function saveRecipeForm(asDraft = false) {
               ? 'bg-white border-brand shadow-sm'
               : 'bg-gray-50 border-gray-200'
           "
-          @click="showTagDropdown = !showTagDropdown"
+          @click="toggleTagDropdown"
         >
           <view class="flex-1 min-w-0 flex items-center flex-wrap gap-1.5">
             <template v-if="selectedTags.length > 0">
@@ -780,6 +841,7 @@ async function saveRecipeForm(asDraft = false) {
               placeholder="新建标签"
               class="flex-1 min-w-0 bg-white rounded-xl px-3 text-sm border border-gray-200 h-10"
               maxlength="16"
+              @blur="onQuickTagBlur"
               @confirm="addQuickTag"
             />
             <view class="icon-btn icon-btn--sm icon-btn--soft shrink-0" @click="addQuickTag">
@@ -790,7 +852,7 @@ async function saveRecipeForm(asDraft = false) {
             </view>
             <view
               class="icon-btn icon-btn--sm icon-btn--brand shrink-0"
-              @click="showTagDropdown = false"
+              @click="confirmTagDropdown"
             >
               <AppIcon name="check" :size="18" color="#ffffff" :stroke-width="2.4" />
             </view>
