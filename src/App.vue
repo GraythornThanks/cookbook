@@ -4,9 +4,12 @@ import { useAuthStore } from '@/stores/auth'
 import { useKitchenStore } from '@/stores/kitchen'
 import { useTimerStore } from '@/stores/timer'
 
-onLaunch(async (launchOpts) => {
-  // #ifdef MP-WEIXIN
+// #ifdef MP-WEIXIN
+let mpUpdateBound = false
+function ensureMpUpdateListener() {
+  if (mpUpdateBound) return
   if (typeof uni !== 'undefined' && typeof uni.getUpdateManager === 'function') {
+    mpUpdateBound = true
     const updateManager = uni.getUpdateManager()
     updateManager.onUpdateReady(() => {
       uni.showModal({
@@ -21,6 +24,12 @@ onLaunch(async (launchOpts) => {
       })
     })
   }
+}
+// #endif
+
+onLaunch(async (launchOpts) => {
+  // #ifdef MP-WEIXIN
+  ensureMpUpdateListener()
   // #endif
 
   const authStore = useAuthStore()

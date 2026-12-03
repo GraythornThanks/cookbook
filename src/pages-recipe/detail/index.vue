@@ -4,6 +4,7 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import AppIcon from '@/components/AppIcon.vue'
 import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
 import StepFlowArrow from '@/components/StepFlowArrow.vue'
+import StepHeatBadge from '@/components/StepHeatBadge.vue'
 import { buildStepSegments } from '@/core/timerTokens'
 import { useAuthStore } from '@/stores/auth'
 import { useKitchenStore } from '@/stores/kitchen'
@@ -251,6 +252,7 @@ async function handleMarkCompleted() {
               {{ s.stepNo }}
             </text>
             <view class="flex-1 text-base text-ink leading-relaxed">
+              <StepHeatBadge v-if="s.heat" :heat="s.heat" inline />
               <template v-for="seg in getSegments(s)" :key="seg.key">
                 <text v-if="seg.type === 'text'">{{ seg.content }}</text>
                 <text

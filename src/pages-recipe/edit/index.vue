@@ -3,10 +3,11 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import AppIcon from '@/components/AppIcon.vue'
 import StepFlowArrow from '@/components/StepFlowArrow.vue'
+import StepHeatBadge from '@/components/StepHeatBadge.vue'
 import { useDragSort } from '@/composables/useDragSort'
 import { deriveIngredientsFromBowls, extractTimerSeconds, parseRecipeText } from '@/core/parser'
 import { useRecipeStore } from '@/stores/recipe'
-import type { IngredientBowl, Recipe, RecipeStep } from '@/types/domain'
+import { STEP_HEAT_OPTIONS, type IngredientBowl, type Recipe, type RecipeStep } from '@/types/domain'
 
 const recipeStore = useRecipeStore()
 
@@ -27,6 +28,7 @@ interface BatchCardDraft {
 interface StepCardDraft {
   uid: string
   text: string
+  heat: string
   timerSeconds: number | ''
 }
 
@@ -49,7 +51,7 @@ const createEmptyBatch = (): BatchCardDraft => ({
 const batchCards = ref<BatchCardDraft[]>([createEmptyBatch()])
 
 const stepCards = ref<StepCardDraft[]>([
-  { uid: nextUid('step'), text: '', timerSeconds: '' },
+  { uid: nextUid('step'), text: '', heat: '', timerSeconds: '' },
 ])
 
 const showPasteDrawer = ref(false)
@@ -116,6 +118,7 @@ onLoad(async (query) => {
         stepCards.value = existing.steps.map(s => ({
           uid: nextUid('step'),
           text: s.text,
+          heat: s.heat || '',
           timerSeconds: s.timerSeconds ?? '',
         }))
       }
@@ -204,6 +207,7 @@ function applyParsedMemo() {
     stepCards.value = parsed.steps.map(st => ({
       uid: nextUid('step'),
       text: st.text,
+      heat: st.heat || '',
       timerSeconds: st.timerSeconds ?? '',
     }))
   }
@@ -289,15 +293,26 @@ function removeBatchItem(batch: BatchCardDraft, iIdx: number) {
 }
 
 function addStepCard() {
-  stepCards.value.push({ uid: nextUid('step'), text: '', timerSeconds: '' })
+  stepCards.value.push({ uid: nextUid('step'), text: '', heat: '', timerSeconds: '' })
 }
 
 function removeStepCard(idx: number) {
   if (stepCards.value.length <= 1) {
-    stepCards.value[0] = { uid: nextUid('step'), text: '', timerSeconds: '' }
+    stepCards.value[0] = { uid: nextUid('step'), text: '', heat: '', timerSeconds: '' }
     return
   }
   stepCards.value.splice(idx, 1)
+}
+
+function selectStepHeat(card: StepCardDraft, opt: string) {
+  card.heat = card.heat === opt ? '' : opt
+}
+
+function getActiveHeatChipClass(opt: string): string {
+  if (opt === '大火') return 'bg-red-500 text-white'
+  if (opt === '关火') return 'bg-stone-600 text-white'
+  if (opt.includes('小火') && !opt.includes('转')) return 'bg-amber-500 text-white'
+  return 'bg-brand text-white'
 }
 
 function autoDetectStepTimer(card: StepCardDraft) {
@@ -336,12 +351,14 @@ function collectNormalizedParts() {
   const validSteps: RecipeStep[] = stepCards.value
     .map(c => ({
       text: c.text.trim(),
+      heat: c.heat.trim() || undefined,
       timerSeconds: Number(c.timerSeconds) > 0 ? Number(c.timerSeconds) : undefined,
     }))
     .filter(c => Boolean(c.text))
     .map((c, index) => ({
       stepNo: index + 1,
       text: c.text,
+      heat: c.heat,
       timerSeconds: c.timerSeconds,
     }))
 
@@ -907,8 +924,8 @@ async function saveRecipeForm(asDraft = false) {
       >
         <StepFlowArrow v-if="idx > 0" :offset-x="40" />
 
-        <view class="flex items-center justify-between mb-3">
-          <view class="flex items-center gap-2">
+        <view class="flex items-center justify-between mb-2.5">
+          <view class="flex items-center flex-wrap gap-2">
             <view
               v-if="stepCards.length > 1"
               class="drag-handle"
@@ -924,12 +941,13 @@ async function saveRecipeForm(asDraft = false) {
                 :color="stepSort.draggingIdx.value === idx ? '#e06d3b' : '#9ca3af'"
               />
             </view>
-            <text class="w-7 h-7 bg-brand text-white text-sm font-bold rounded-full flex items-center justify-center">
+            <text class="w-7 h-7 bg-brand text-white text-sm font-bold rounded-full flex items-center justify-center shrink-0">
               {{ idx + 1 }}
             </text>
+            <StepHeatBadge v-if="card.heat" :heat="card.heat" />
             <text
               v-if="Number(card.timerSeconds) > 0"
-              class="text-sm text-brand bg-brandLight px-2.5 py-0.5 rounded-full font-semibold"
+              class="text-xs text-brand bg-brandLight px-2.5 py-0.5 rounded-full font-semibold"
             >
               ⏱ {{ formatTimerHint(card.timerSeconds) }}
             </text>
@@ -943,10 +961,30 @@ async function saveRecipeForm(asDraft = false) {
           </view>
         </view>
 
+        <!-- 步骤火候快捷标注（点选标注 / 再次点击取消） -->
+        <view class="flex items-center gap-1.5 flex-wrap mb-3">
+          <view class="w-6 h-6 rounded-full bg-brandLight flex items-center justify-center shrink-0">
+            <AppIcon name="flame" :size="14" color="#e06d3b" />
+          </view>
+          <text
+            v-for="opt in STEP_HEAT_OPTIONS"
+            :key="opt"
+            class="px-2.5 py-1 rounded-full text-xs font-semibold"
+            :class="
+              card.heat === opt
+                ? getActiveHeatChipClass(opt)
+                : 'bg-gray-100 text-ink'
+            "
+            @click="selectStepHeat(card, opt)"
+          >
+            {{ opt }}
+          </text>
+        </view>
+
         <textarea
           v-model="card.text"
           auto-height
-          :placeholder="`第 ${idx + 1} 步做法...`"
+          :placeholder="`第 ${idx + 1} 步做法`"
           class="w-full box-border min-h-20 bg-gray-50 rounded-2xl p-3 text-base leading-relaxed border border-gray-200"
           maxlength="1000"
           @blur="autoDetectStepTimer(card)"

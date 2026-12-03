@@ -4,6 +4,7 @@ import { onLoad, onUnload } from '@dcloudio/uni-app'
 import AppIcon from '@/components/AppIcon.vue'
 import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
 import StepFlowArrow from '@/components/StepFlowArrow.vue'
+import StepHeatBadge from '@/components/StepHeatBadge.vue'
 import { buildStepSegments } from '@/core/timerTokens'
 import { useRecipeStore } from '@/stores/recipe'
 import { useTimerStore } from '@/stores/timer'
@@ -206,6 +207,7 @@ function finishCooking() {
                 {{ step.stepNo }}
               </text>
               <view class="text-lg font-bold text-ink leading-relaxed flex-1">
+                <StepHeatBadge v-if="step.heat" :heat="step.heat" inline />
                 <template v-for="seg in getSegments(step)" :key="seg.key">
                   <text v-if="seg.type === 'text'">{{ seg.content }}</text>
                   <text
@@ -283,8 +285,11 @@ function finishCooking() {
           <swiper-item v-for="step in recipe.steps" :key="step.stepNo" class="px-1">
             <view class="bg-white rounded-2xl p-5 shadow-sm h-full flex flex-col justify-between border border-gray-100">
               <view>
-                <view class="text-sm font-bold text-brand mb-2.5">
-                  #{{ step.stepNo }} / {{ recipe.steps.length }}
+                <view class="flex items-center gap-2 mb-2.5">
+                  <text class="text-sm font-bold text-brand">
+                    #{{ step.stepNo }} / {{ recipe.steps.length }}
+                  </text>
+                  <StepHeatBadge v-if="step.heat" :heat="step.heat" />
                 </view>
                 <view class="text-xl font-bold text-ink leading-relaxed">
                   <template v-for="seg in getSegments(step)" :key="seg.key">

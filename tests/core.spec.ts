@@ -4,13 +4,14 @@ import { aggregateShoppingList } from '@/core/aggregator'
 import { DEFAULT_PANTRY_STAPLES, normalizeIngredient } from '@/core/dict/ingredients'
 import { buildFullBackupJson, formatRecipesToMarkdown, parseBackupPayload } from '@/core/exporter'
 import { matchRecipesByFridge } from '@/core/matcher'
-import { deriveIngredientsFromBowls, parseFreeIngredientLine, parseRecipeText } from '@/core/parser'
+import { deriveIngredientsFromBowls, extractStepHeat, parseFreeIngredientLine, parseRecipeText } from '@/core/parser'
 import { DEMO_FRIDGE_ITEMS, DEMO_RECIPES } from '@/core/seed/demoRecipes'
 import { detectRecipeTabooConflicts } from '@/core/taboo'
 import { buildStepSegments } from '@/core/timerTokens'
 import { useAuthStore } from '@/stores/auth'
 import { useKitchenStore } from '@/stores/kitchen'
 import { matchesSelectedTags, useRecipeStore } from '@/stores/recipe'
+import { STEP_HEAT_OPTIONS } from '@/types/domain'
 
 describe('core domain engine (unified material batches + inline timers + sidebar select modes)', () => {
   it('preserves user-typed ingredient names verbatim while inferring aisle categories', () => {
@@ -596,5 +597,60 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     })
     expect(recipeStore.getById('draft-1')?.note).toBe('自动保存最新修改备注')
     await savePromise
+  })
+
+  it('supports step heat annotations across options, memo parsing, Markdown export, and JSON backup', () => {
+    expect(STEP_HEAT_OPTIONS).toEqual(
+      expect.arrayContaining(['大火', '中火', '小火', '大火转小火']),
+    )
+    expect(extractStepHeat('大火烧开后转小火慢炖 40 分钟')).toBe('大火转小火')
+    expect(extractStepHeat('中火两面煎透')).toBe('中火')
+    expect(extractStepHeat('关火焖 5 分钟')).toBe('关火')
+
+    const parsedMemo = parseRecipeText(`
+# 红烧排骨
+主料：
+排骨 500g
+做法：
+1. 【大火】冷水下锅煮沸 5 分钟撇沫
+2. 大火翻炒上色后转小火焖煮 35 分钟
+3. 大火收汁出锅
+    `)
+    expect(parsedMemo.steps).toHaveLength(3)
+    expect(parsedMemo.steps[0]).toMatchObject({
+      text: '冷水下锅煮沸 5 分钟撇沫',
+      heat: '大火',
+      timerSeconds: 300,
+    })
+    expect(parsedMemo.steps[1]).toMatchObject({
+      heat: '大火转小火',
+      timerSeconds: 2100,
+    })
+    expect(parsedMemo.steps[2].heat).toBe('大火')
+
+    const sampleRecipe = {
+      id: 'heat-test-1',
+      title: '红烧排骨',
+      isPublicDemo: false,
+      isSignature: true,
+      tags: ['🐷 猪肉'],
+      ingredientBowls: parsedMemo.ingredientBowls,
+      ingredients: parsedMemo.ingredients,
+      steps: parsedMemo.steps,
+      updatedAt: '2026-12-03',
+    }
+    const md = formatRecipesToMarkdown([sampleRecipe])
+    expect(md).toContain('1. 【大火】冷水下锅煮沸 5 分钟撇沫')
+    expect(md).toContain('2. 【大火转小火】大火翻炒上色后转小火焖煮 35 分钟')
+
+    const backupJson = buildFullBackupJson({
+      recipes: [sampleRecipe],
+      tags: ['🐷 猪肉'],
+      pantryStaples: [],
+      friendTaboos: [],
+    })
+    const restored = parseBackupPayload(backupJson)
+    expect(restored.ok).toBe(true)
+    expect(restored.recipes[0].steps.map(s => s.heat)).toEqual(['大火', '大火转小火', '大火'])
   })
 })

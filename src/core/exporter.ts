@@ -50,10 +50,11 @@ export function formatRecipesToMarkdown(recipes: Recipe[]): string {
       lines.push('')
     }
 
-    if (r.steps && r.steps.length > 0) {
+    if ( r.steps && r.steps.length > 0 ) {
       lines.push('### 烹饪步骤')
       r.steps.forEach((s, idx) => {
-        lines.push(`${idx + 1}. ${s.text}`)
+        const heatTag = s.heat ? `【${s.heat}】` : ''
+        lines.push(`${idx + 1}. ${heatTag}${s.text}`)
       })
       lines.push('')
     }
@@ -134,6 +135,10 @@ export function parseBackupPayload(rawText: string): {
           .map((s, sIdx) => ({
             stepNo: sIdx + 1,
             text: String(s?.text || '').trim(),
+            heat:
+              typeof s?.heat === 'string' && s.heat.trim()
+                ? s.heat.trim()
+                : undefined,
             timerSeconds:
               typeof s?.timerSeconds === 'number' && s.timerSeconds > 0
                 ? s.timerSeconds

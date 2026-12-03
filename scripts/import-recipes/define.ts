@@ -1,4 +1,4 @@
-import { deriveIngredientsFromBowls, extractTimerSeconds } from '@/core/parser'
+import { deriveIngredientsFromBowls, extractStepHeat, extractTimerSeconds } from '@/core/parser'
 import type { IngredientBowl, Recipe, RecipeStep } from '@/types/domain'
 
 /** 统一导入日期（YYYY-MM-DD） */
@@ -36,6 +36,7 @@ export function defineRecipe(id: string, title: string, input: RecipeInput): Rec
     return {
       stepNo: idx + 1,
       text,
+      heat: extractStepHeat(text),
       timerSeconds: timerSeconds && timerSeconds > 0 ? timerSeconds : undefined,
     }
   })

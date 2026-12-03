@@ -39,9 +39,24 @@ export interface RecipeIngredient {
   role: IngredientRole
 }
 
+export const STEP_HEAT_OPTIONS = [
+  '大火',
+  '中火',
+  '小火',
+  '中小火',
+  '大火转小火',
+  '大火转中火',
+  '中火转小火',
+  '关火',
+] as const
+
+export type StepHeat = (typeof STEP_HEAT_OPTIONS)[number] | (string & {})
+
 export interface RecipeStep {
   stepNo: number
   text: string
+  /** 对应步骤的火候标注（选填） */
+  heat?: StepHeat
   imageFileId?: string
   timerSeconds?: number
   inlineIngredients?: string[]

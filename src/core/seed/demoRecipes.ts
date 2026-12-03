@@ -62,21 +62,25 @@ export const DEMO_RECIPES: Recipe[] = [
       {
         stepNo: 1,
         text: '牛腩与姜片冷水下锅，淋入料酒煮沸 5 分钟撇净浮沫，捞出温水洗净沥干。',
+        heat: '大火',
         timerSeconds: 300,
       },
       {
         stepNo: 2,
         text: '热锅下蒜子与香料炒香，倒入牛腩大火煸炒至微焦，加入柱侯酱、蚝油、生抽、老抽炒出酱香。',
+        heat: '大火',
         timerSeconds: 180,
       },
       {
         stepNo: 3,
         text: '冲入没过牛腩的开水并丢入冰糖，转砂锅或高压锅慢炖 45 分钟至牛腩软烂。',
+        heat: '大火转小火',
         timerSeconds: 2700,
       },
       {
         stepNo: 4,
         text: '加入白萝卜块继续焖煮 15 分钟吸饱汤汁即可出锅。',
+        heat: '小火',
         timerSeconds: 900,
       },
     ],

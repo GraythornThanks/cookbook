@@ -1,4 +1,4 @@
-import type { IngredientBowl, RecipeIngredient, RecipeStep } from '@/types/domain'
+import type { IngredientBowl, RecipeIngredient, RecipeStep, StepHeat } from '@/types/domain'
 import { normalizeIngredient } from './dict/ingredients'
 
 export interface ParsedRecipeDraft {
@@ -12,8 +12,27 @@ const UNIT_TOKEN = '(?:ml|ML|kg|KG|mg|g|G|L|l|毫升|千克|毫克|汤匙|茶匙
 const FREE_ING_WITH_NUM_RE = new RegExp(`^([^\\d：:，,()（）]+?)[\\s：:]*(\\d+(?:\\.\\d+)?)\\s*(${UNIT_TOKEN})`)
 const FREE_ING_SPLIT_RE = /^([^\s：:，,()（）]+)(?:[\s：:]+(.+))?$/
 const STEP_PREFIX_RE = /^(?:第?\s*\d+\s*[步.、:：)\]]|[-•*])\s*/
+const STEP_HEAT_BRACKET_RE = /^(?:【([大中小微猛文武]+火(?:转[大中小微猛文武]+火)?|关火)】|\[([大中小微猛文武]+火(?:转[大中小微猛文武]+火)?|关火)\])\s*/
 const BATCH_HEADER_RE = /^(?:【(.+?)】[：:]?|([^\d\s：:，,]{1,10})[：:])$/
 const TIMER_RE = /(\d+(?:\.\d+)?)\s*(小时|分钟|分(?!熟|之|成)|秒|min|s|h)(?![a-zA-Z])/i
+
+export function extractStepHeat(text: string): StepHeat | undefined {
+  const s = text.trim()
+  if (!s) return undefined
+  const bracketMatch = s.match(STEP_HEAT_BRACKET_RE)
+  if (bracketMatch) {
+    return (bracketMatch[1] || bracketMatch[2]).trim()
+  }
+  if (/大火[^。；\n]{0,12}转(?:最?小火|微火)/.test(s)) return '大火转小火'
+  if (/大火[^。；\n]{0,12}转中火/.test(s)) return '大火转中火'
+  if (/中火[^。；\n]{0,12}转(?:最?小火|微火)/.test(s)) return '中火转小火'
+  if (/中小火/.test(s)) return '中小火'
+  if (/(?:猛火|旺火|大火)/.test(s)) return '大火'
+  if (/中火/.test(s)) return '中火'
+  if (/(?:最小火|微火|文火|小火)/.test(s)) return '小火'
+  if (/关火/.test(s)) return '关火'
+  return undefined
+}
 
 export function extractTimerSeconds(text: string): number | undefined {
   const match = text.match(TIMER_RE)
@@ -154,11 +173,14 @@ export function parseRecipeText(rawText: string): ParsedRecipeDraft {
 
     if (STEP_PREFIX_RE.test(line) || section === 'steps') {
       section = 'steps'
-      const cleanedStep = line.replace(STEP_PREFIX_RE, '').trim()
+      const rawStep = line.replace(STEP_PREFIX_RE, '').trim()
+      const detectedHeat = extractStepHeat(rawStep)
+      const cleanedStep = rawStep.replace(STEP_HEAT_BRACKET_RE, '').trim()
       if (cleanedStep) {
         steps.push({
           stepNo: steps.length + 1,
           text: cleanedStep,
+          heat: detectedHeat,
           timerSeconds: extractTimerSeconds(cleanedStep),
         })
       }
@@ -175,11 +197,16 @@ export function parseRecipeText(rawText: string): ParsedRecipeDraft {
       continue
     }
 
-    steps.push({
-      stepNo: steps.length + 1,
-      text: line,
-      timerSeconds: extractTimerSeconds(line),
-    })
+    const fallbackHeat = extractStepHeat(line)
+    const cleanedFallback = line.replace(STEP_HEAT_BRACKET_RE, '').trim()
+    if (cleanedFallback) {
+      steps.push({
+        stepNo: steps.length + 1,
+        text: cleanedFallback,
+        heat: fallbackHeat,
+        timerSeconds: extractTimerSeconds(cleanedFallback),
+      })
+    }
   }
 
   const nonEmptyBatches = batches.filter(b => b.items.length > 0)
