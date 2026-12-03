@@ -1,14 +1,16 @@
 import { deriveIngredientsFromBowls, extractStepHeat, extractTimerSeconds } from '@/core/parser'
-import type { IngredientBowl, Recipe, RecipeStep } from '@/types/domain'
+import type { IngredientBowl, Recipe, RecipeStep, StepHeat } from '@/types/domain'
 
 /** 统一导入日期（YYYY-MM-DD） */
-export const IMPORT_DATE = '2026-12-01'
+export const IMPORT_DATE = '2026-12-03'
 
 /** 材料批次：[批次名, 用料行]，对应录入页的「材料批次卡片」，每行「名称 用量 处理」 */
 export type BowlInput = readonly [name: string, items: readonly string[]]
 
-/** 步骤卡片：纯文本；或 [文本, 倒计时秒数]，传 null 表示本步不设倒计时 */
-export type StepInput = string | readonly [text: string, timerSeconds: number | null]
+/** 步骤卡片：纯文本；或 [文本, 倒计时秒数?, 火候标注?]，传 null 表示不设该项 */
+export type StepInput =
+  | string
+  | readonly [text: string, timerSeconds?: number | null, heat?: StepHeat | null]
 
 export interface RecipeInput {
   tags?: readonly string[]
@@ -22,8 +24,8 @@ export interface RecipeInput {
 }
 
 /**
- * 按 system 的 Recipe 结构组装一道菜：补齐 id 体系、派生 ingredients 索引，
- * 步骤倒计时与录入页保持一致（未显式指定时取正文第一个时间短语）。
+ * 按系统的 Recipe 结构组装一道菜：补齐 id 体系、派生 ingredients 索引，
+ * 步骤倒计时与火候与录入页保持一致。
  */
 export function defineRecipe(id: string, title: string, input: RecipeInput): Recipe {
   const bowls: IngredientBowl[] = (input.bowls ?? [])
@@ -31,12 +33,14 @@ export function defineRecipe(id: string, title: string, input: RecipeInput): Rec
     .map(([name, items], idx) => ({ id: `${id}-b${idx + 1}`, name, items: [...items] }))
 
   const steps: RecipeStep[] = (input.steps ?? []).map((raw, idx) => {
-    const [text, timer] = typeof raw === 'string' ? [raw, undefined] as const : raw
+    const [text, timer, explicitHeat] =
+      typeof raw === 'string' ? ([raw, undefined, undefined] as const) : raw
     const timerSeconds = timer === null ? undefined : (timer ?? extractTimerSeconds(text))
+    const heat = explicitHeat === null ? undefined : (explicitHeat ?? extractStepHeat(text))
     return {
       stepNo: idx + 1,
       text,
-      heat: extractStepHeat(text),
+      heat,
       timerSeconds: timerSeconds && timerSeconds > 0 ? timerSeconds : undefined,
     }
   })

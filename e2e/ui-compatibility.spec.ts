@@ -118,9 +118,10 @@ test.describe('跨机型与平板 UI 兼容性矩阵测试', () => {
       await expect(page.getByText('出锅', { exact: true })).toBeVisible()
       await assertNoHorizontalOverflow(page, `${device.name} - 跟做模式`)
 
-      // 3. 食谱编辑页：长文本自动折行增高 + 底部双按钮完整可见
+      // 3. 食谱编辑页：长文本自动折行增高 + 底部完成按钮完整可见 + 默认收起候选词
       await page.goto('/#/pages-recipe/edit/index')
-      await expect(page.getByText('暂存', { exact: true })).toBeVisible()
+      await expect(page.getByText('完成', { exact: true })).toBeVisible()
+      await expect(page.getByText('暂存草稿')).toHaveCount(0)
       await assertNoHorizontalOverflow(page, `${device.name} - 编辑食谱页`)
 
       const saveBarBox = await page.locator('.save-bar').boundingBox()

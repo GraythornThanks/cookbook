@@ -22,6 +22,7 @@ interface BatchItemRow {
 interface BatchCardDraft {
   uid: string
   name: string
+  showPresets: boolean
   items: BatchItemRow[]
 }
 
@@ -30,6 +31,8 @@ interface StepCardDraft {
   text: string
   heat: string
   timerSeconds: number | ''
+  showHeatOptions: boolean
+  showTimerOptions: boolean
 }
 
 const editingId = ref('')
@@ -45,14 +48,22 @@ const note = ref('')
 const createEmptyBatch = (): BatchCardDraft => ({
   uid: nextUid('batch'),
   name: '',
+  showPresets: false,
   items: [{ uid: nextUid('item'), text: '' }],
+})
+
+const createEmptyStep = (): StepCardDraft => ({
+  uid: nextUid('step'),
+  text: '',
+  heat: '',
+  timerSeconds: '',
+  showHeatOptions: false,
+  showTimerOptions: false,
 })
 
 const batchCards = ref<BatchCardDraft[]>([createEmptyBatch()])
 
-const stepCards = ref<StepCardDraft[]>([
-  { uid: nextUid('step'), text: '', heat: '', timerSeconds: '' },
-])
+const stepCards = ref<StepCardDraft[]>([createEmptyStep()])
 
 const showPasteDrawer = ref(false)
 const rawMemo = ref('')
@@ -107,6 +118,7 @@ onLoad(async (query) => {
         batchCards.value = existing.ingredientBowls.map(b => ({
           uid: b.id || nextUid('batch'),
           name: /^(?:碗|材料)\s*\d+$/.test(b.name) ? '' : b.name,
+          showPresets: false,
           items:
             b.items.length > 0
               ? b.items.map(line => ({ uid: nextUid('item'), text: line }))
@@ -120,6 +132,8 @@ onLoad(async (query) => {
           text: s.text,
           heat: s.heat || '',
           timerSeconds: s.timerSeconds ?? '',
+          showHeatOptions: Boolean(s.heat),
+          showTimerOptions: Boolean(s.timerSeconds && s.timerSeconds > 0),
         }))
       }
     }
@@ -200,6 +214,7 @@ function applyParsedMemo() {
     batchCards.value = parsed.ingredientBowls.map(b => ({
       uid: nextUid('batch'),
       name: /^(?:碗|材料)\s*\d+$/.test(b.name) ? '' : b.name,
+      showPresets: false,
       items: b.items.map(line => ({ uid: nextUid('item'), text: line })),
     }))
   }
@@ -209,6 +224,8 @@ function applyParsedMemo() {
       text: st.text,
       heat: st.heat || '',
       timerSeconds: st.timerSeconds ?? '',
+      showHeatOptions: Boolean(st.heat),
+      showTimerOptions: Boolean(st.timerSeconds && st.timerSeconds > 0),
     }))
   }
 
@@ -330,7 +347,12 @@ const stepSort = useDragSort({
 })
 
 function selectBatchNamePreset(batch: BatchCardDraft, preset: string) {
-  batch.name = batch.name === preset ? '' : preset
+  if (batch.name === preset) {
+    batch.name = ''
+  } else {
+    batch.name = preset
+    batch.showPresets = false
+  }
 }
 
 function addBatchItem(batch: BatchCardDraft) {
@@ -346,15 +368,23 @@ function removeBatchItem(batch: BatchCardDraft, iIdx: number) {
 }
 
 function addStepCard() {
-  stepCards.value.push({ uid: nextUid('step'), text: '', heat: '', timerSeconds: '' })
+  stepCards.value.push(createEmptyStep())
 }
 
 function removeStepCard(idx: number) {
   if (stepCards.value.length <= 1) {
-    stepCards.value[0] = { uid: nextUid('step'), text: '', heat: '', timerSeconds: '' }
+    stepCards.value[0] = createEmptyStep()
     return
   }
   stepCards.value.splice(idx, 1)
+}
+
+function toggleStepHeatPanel(card: StepCardDraft) {
+  card.showHeatOptions = !card.showHeatOptions
+}
+
+function toggleStepTimerPanel(card: StepCardDraft) {
+  card.showTimerOptions = !card.showTimerOptions
 }
 
 function selectStepHeat(card: StepCardDraft, opt: string) {
@@ -373,6 +403,7 @@ function autoDetectStepTimer(card: StepCardDraft) {
   const detected = extractTimerSeconds(card.text)
   if (detected) {
     card.timerSeconds = detected
+    card.showTimerOptions = true
   }
 }
 
@@ -628,20 +659,8 @@ async function saveRecipeForm(asDraft = false) {
 
 <template>
   <view class="responsive-shell px-4 py-4 pb-28 flex flex-col gap-4">
-    <!-- 实时自动保存状态提示条 -->
-    <view class="flex items-center justify-between px-1 -mb-1.5 text-xs">
-      <view class="flex items-center gap-1.5">
-        <text
-          class="px-2 py-0.5 rounded-full font-semibold"
-          :class="
-            isDraftFlag
-              ? 'bg-amber-100 text-amber-800'
-              : 'bg-emerald-100 text-emerald-700'
-          "
-        >
-          {{ isDraftFlag ? '暂存草稿' : '已完成菜谱' }}
-        </text>
-      </view>
+    <!-- 实时自动保存状态提示条（精简无干扰右对齐） -->
+    <view class="flex items-center justify-end px-1 -mb-1.5 text-xs">
       <view class="flex items-center gap-1 text-muted">
         <template v-if="autoSaveState === 'saving'">
           <text class="text-brand font-medium">● 自动保存中...</text>
@@ -902,11 +921,26 @@ async function saveRecipeForm(asDraft = false) {
           <text class="bg-brandLight text-brand text-sm font-bold px-2.5 py-1.5 rounded-xl whitespace-nowrap shrink-0">
             #{{ bIdx + 1 }}
           </text>
-          <input
-            v-model="batch.name"
-            placeholder="分组名（选填）"
-            class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 py-2 text-sm border border-gray-200 h-10"
-          />
+          <view
+            class="flex-1 min-w-0 rounded-xl pl-3 pr-1.5 border h-10 flex items-center gap-1"
+            :class="batch.showPresets ? 'bg-white border-brand shadow-sm' : 'bg-gray-50 border-gray-200'"
+          >
+            <input
+              v-model="batch.name"
+              placeholder="分组名（选填）"
+              class="flex-1 min-w-0 bg-transparent text-sm text-ink h-full"
+            />
+            <view
+              class="batch-preset-toggle w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+              @click.stop="batch.showPresets = !batch.showPresets"
+            >
+              <AppIcon
+                :name="batch.showPresets ? 'chevron-up' : 'chevron-down'"
+                :size="16"
+                :color="batch.showPresets ? '#e06d3b' : '#7a736e'"
+              />
+            </view>
+          </view>
           <view
             class="icon-btn icon-btn--sm icon-btn--danger shrink-0"
             @click="removeBatchCard(bIdx)"
@@ -915,8 +949,8 @@ async function saveRecipeForm(asDraft = false) {
           </view>
         </view>
 
-        <!-- 预设批次名 -->
-        <view class="flex items-center gap-1.5 flex-wrap mb-3">
+        <!-- 预设批次名（点击分组名右侧下三角后展开） -->
+        <view v-if="batch.showPresets" class="flex items-center gap-1.5 flex-wrap mb-3">
           <text
             v-for="preset in BATCH_NAME_PRESETS"
             :key="preset"
@@ -986,8 +1020,8 @@ async function saveRecipeForm(asDraft = false) {
       >
         <StepFlowArrow v-if="idx > 0" :offset-x="40" />
 
-        <view class="flex items-center justify-between mb-2.5">
-          <view class="flex items-center flex-wrap gap-2">
+        <view class="flex items-center justify-between gap-2 mb-2.5">
+          <view class="flex items-center flex-wrap gap-2 min-w-0">
             <view
               v-if="stepCards.length > 1"
               class="drag-handle"
@@ -1006,28 +1040,60 @@ async function saveRecipeForm(asDraft = false) {
             <text class="w-7 h-7 bg-brand text-white text-sm font-bold rounded-full flex items-center justify-center shrink-0">
               {{ idx + 1 }}
             </text>
-            <StepHeatBadge v-if="card.heat" :heat="card.heat" />
+            <view v-if="card.heat" @click="toggleStepHeatPanel(card)">
+              <StepHeatBadge :heat="card.heat" />
+            </view>
             <text
               v-if="Number(card.timerSeconds) > 0"
               class="text-xs text-brand bg-brandLight px-2.5 py-0.5 rounded-full font-semibold"
+              @click="toggleStepTimerPanel(card)"
             >
               ⏱ {{ formatTimerHint(card.timerSeconds) }}
             </text>
           </view>
 
-          <view
-            class="icon-btn icon-btn--sm icon-btn--danger shrink-0"
-            @click="removeStepCard(idx)"
-          >
-            <AppIcon name="trash" :size="16" color="#ef4444" />
+          <view class="flex items-center gap-1.5 shrink-0">
+            <view
+              class="step-heat-toggle icon-btn icon-btn--sm"
+              :class="card.showHeatOptions || card.heat ? 'icon-btn--soft' : 'icon-btn--muted'"
+              @click="toggleStepHeatPanel(card)"
+            >
+              <AppIcon
+                name="flame"
+                :size="16"
+                :color="card.showHeatOptions || card.heat ? '#e06d3b' : '#7a736e'"
+              />
+            </view>
+            <view
+              class="step-timer-toggle icon-btn icon-btn--sm"
+              :class="
+                card.showTimerOptions || Number(card.timerSeconds) > 0
+                  ? 'icon-btn--soft'
+                  : 'icon-btn--muted'
+              "
+              @click="toggleStepTimerPanel(card)"
+            >
+              <AppIcon
+                name="timer"
+                :size="16"
+                :color="
+                  card.showTimerOptions || Number(card.timerSeconds) > 0
+                    ? '#e06d3b'
+                    : '#7a736e'
+                "
+              />
+            </view>
+            <view
+              class="icon-btn icon-btn--sm icon-btn--danger"
+              @click="removeStepCard(idx)"
+            >
+              <AppIcon name="trash" :size="16" color="#ef4444" />
+            </view>
           </view>
         </view>
 
-        <!-- 步骤火候快捷标注（点选标注 / 再次点击取消） -->
-        <view class="flex items-center gap-1.5 flex-wrap mb-3">
-          <view class="w-6 h-6 rounded-full bg-brandLight flex items-center justify-center shrink-0">
-            <AppIcon name="flame" :size="14" color="#e06d3b" />
-          </view>
+        <!-- 步骤火候快捷标注（点火焰图标展开，编辑原有已填火候步骤时自动展开） -->
+        <view v-if="card.showHeatOptions" class="flex items-center gap-1.5 flex-wrap mb-3">
           <text
             v-for="opt in STEP_HEAT_OPTIONS"
             :key="opt"
@@ -1052,7 +1118,11 @@ async function saveRecipeForm(asDraft = false) {
           @blur="autoDetectStepTimer(card)"
         />
 
-        <view class="flex items-center justify-between flex-wrap gap-2 mt-3 pt-3 border-t border-gray-100">
+        <!-- 步骤倒计时联想项（点时钟图标展开，编辑原有已填计时步骤时自动展开） -->
+        <view
+          v-if="card.showTimerOptions"
+          class="flex items-center justify-between flex-wrap gap-2 mt-3 pt-3 border-t border-gray-100"
+        >
           <view class="flex items-center gap-2">
             <AppIcon name="timer" :size="18" color="#7a736e" />
             <input
@@ -1107,17 +1177,10 @@ async function saveRecipeForm(asDraft = false) {
       </view>
     </view>
 
-    <!-- 底部悬浮双按钮栏：暂存未完成草稿 vs 保存为已完成正式菜谱 -->
-    <view class="save-bar responsive-fixed-bar fixed bottom-0 left-0 right-0 bg-white px-4 py-3 border-t border-gray-100 flex gap-3 z-10">
+    <!-- 底部悬浮完成主按钮（中途改动已实时自动暂存，点击完成收入正式菜谱） -->
+    <view class="save-bar responsive-fixed-bar fixed bottom-0 left-0 right-0 bg-white px-4 py-3 border-t border-gray-100 flex z-10">
       <view
-        class="flex-1 bg-amber-50 text-amber-800 border border-amber-200 py-3.5 rounded-2xl font-bold text-base flex items-center justify-center gap-2"
-        @click="saveRecipeForm(true)"
-      >
-        <AppIcon name="archive" :size="20" color="#92400e" />
-        <text>暂存</text>
-      </view>
-      <view
-        class="flex-2 bg-brand text-white py-3.5 rounded-2xl font-bold text-base shadow flex items-center justify-center gap-2 px-4"
+        class="flex-1 bg-brand text-white py-3.5 rounded-2xl font-bold text-base shadow flex items-center justify-center gap-2 px-4"
         @click="saveRecipeForm(false)"
       >
         <AppIcon name="check" :size="22" color="#ffffff" :stroke-width="2.5" />

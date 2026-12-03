@@ -39,17 +39,37 @@ test.describe('全量交互体验与核心业务闭环 E2E 测试', () => {
     await expect(page.locator('.tag-dropdown-trigger').getByText('🐔 鸡禽')).toBeVisible()
     await expect.poll(() => cloud.state.tags).toContain('🐔 鸡禽')
 
-    // 录入用料批次与两步做法，并标注「大火」与「大火转小火」火候
+    // 录入用料批次：先验证常用分组候选默认收起，点击右侧下三角展开并点选「主料」后自动收起
+    await expect(page.getByText('主料', { exact: true })).toHaveCount(0)
+    await page.locator('.batch-preset-toggle').first().click()
+    await expect(page.getByText('主料', { exact: true }).first()).toBeVisible()
     await page.getByText('主料', { exact: true }).first().click()
+    await expect(page.getByText('配料', { exact: true })).toHaveCount(0)
     await uniTextarea(page, '用料').first().fill('三黄鸡 500g切小块')
 
+    // 新建步骤默认收起火候与计时候选：点击火焰图标展开并点选「大火」
+    await expect(page.getByText('大火转小火', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('+30s', { exact: true })).toHaveCount(0)
+    await page.locator('.step-heat-toggle').first().click()
     await page.getByText('大火', { exact: true }).first().click()
     await uniTextarea(page, '第 1 步做法').fill('热锅冷油下鸡块煸炒 3 分钟至表皮金黄微焦。')
+    await uniTextarea(page, '第 1 步做法').blur()
 
-    // 新增第 2 步并选择「大火转小火」
+    // 新增第 2 步：点击火焰图标展开选择「大火转小火」，点击时钟图标展开计时栏
     await page.locator('.border-dashed.border-brand').last().click()
-    await page.getByText('大火转小火', { exact: true }).last().click()
+    await expect(page.locator('.step-drag-item')).toHaveCount(2)
+    const step2 = page.locator('.step-drag-item').nth(1)
+    await step2.locator('.step-heat-toggle').click()
+    await step2.getByText('大火转小火', { exact: true }).click()
+    await step2.locator('.step-timer-toggle').click()
+    await expect(step2.getByText('+1m', { exact: true })).toBeVisible()
     await uniTextarea(page, '第 2 步做法').fill('下小米辣与生抽翻炒，加少许水焖 5 分钟收汁出锅。')
+    await uniTextarea(page, '第 2 步做法').blur()
+
+    // 新增第 3 步（不设火候、不设时间，用于验证重进编辑页时未填项保持收起）
+    await page.locator('.border-dashed.border-brand').last().click()
+    await expect(page.locator('.step-drag-item')).toHaveCount(3)
+    await uniTextarea(page, '第 3 步做法').fill('撒上少许白芝麻装盘即可。')
 
     // 点击底部「完成」收入正式菜谱
     await page.getByText('完成', { exact: true }).click()
@@ -74,11 +94,20 @@ test.describe('全量交互体验与核心业务闭环 E2E 测试', () => {
 
     // 切换到单卡滑动视图并验证火候仍在顶栏可见
     await page.locator('.bg-brandLight .bg-white > *').nth(1).click()
-    await expect(page.getByText('#1 / 2')).toBeVisible()
+    await expect(page.getByText('#1 / 3')).toBeVisible()
     await expect(page.getByText('大火', { exact: true })).toBeVisible()
 
     await page.getByText('出锅', { exact: true }).click()
     await expect(page.getByText('跟做', { exact: true })).toBeVisible()
+
+    // 再次进入「编辑食谱」（编辑原有菜谱）：验证已填有火候/计时的第 1、2 步自动展开，未填的第 3 步保持收起
+    await page.locator('.icon-btn--soft').first().click()
+    const stepItems = page.locator('.step-drag-item')
+    await expect(stepItems).toHaveCount(3)
+    await expect(stepItems.nth(0).getByText('大火转中火', { exact: true })).toBeVisible()
+    await expect(stepItems.nth(0).getByText('+30s', { exact: true })).toBeVisible()
+    await expect(stepItems.nth(2).getByText('大火转中火', { exact: true })).toHaveCount(0)
+    await expect(stepItems.nth(2).getByText('+30s', { exact: true })).toHaveCount(0)
   })
 
   test('流程2：饭局中文月历建局 -> 忌口冲突预警 -> 购物清单精简默认项/自定义分区/行内调量 -> 一键入库与冰箱胶囊编辑配菜', async ({

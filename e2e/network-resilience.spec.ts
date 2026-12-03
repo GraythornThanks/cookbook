@@ -56,11 +56,12 @@ test.describe('弱网并发竞态、断网离线降级、网关异常与安全�
     await page.goto('/#/')
     await expect(page.getByText('广式柱侯酱焖牛腩')).toBeVisible()
 
-    // 模拟突然断网，用户在断网期间新建草稿菜谱并添置待买项
+    // 模拟突然断网，用户在断网期间新建草稿菜谱（实时自动暂存，无需手动暂存按钮）
     cloud.setOffline(true)
     await page.locator('.top-toolbar .icon-btn--brand').click()
     await uniInput(page, '菜谱名称').fill('断网离线葱油拌面')
-    await page.getByText('暂存', { exact: true }).click()
+    await expect(page.getByText(/已自动保存/)).toBeVisible({ timeout: 5000 })
+    await page.goto('/#/')
 
     // 断言返回菜本后「暂存 (1)」立即可见
     await expect(page.getByText('暂存 (1)')).toBeVisible()

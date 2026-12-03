@@ -16,8 +16,8 @@ import { buildStepSegments } from '@/core/timerTokens'
 import type { Recipe } from '@/types/domain'
 import { NEW_TAGS, RECIPES } from './recipes'
 
-/** 录入页「粘贴 JSON 备份」文本框的 maxlength */
-const IMPORT_TEXTAREA_MAXLENGTH = 200000
+/** 录入页「粘贴 JSON 备份」文本框已设为无上限 (-1)，此处设 500KB 安全阈值 */
+const IMPORT_TEXTAREA_MAXLENGTH = 500000
 
 /** 合并导入对新菜谱逐条 unshift，倒序输出后列表顺序才与笔记一致 */
 const bundle = {

@@ -1,24 +1,37 @@
+import { INITIAL_RECIPE_TAGS } from '@/core/seed/demoRecipes'
 import type { Recipe } from '@/types/domain'
 import { BEEF } from './beef'
 import { CHICKEN } from './chicken'
+import { CRAB } from './crab'
+import { DUCK } from './duck'
 import { FISH } from './fish'
 import { FRIED } from './fried'
+import { FROG } from './frog'
 import { LAMB } from './lamb'
 import { PORK } from './pork'
 import { RICE_NOODLES } from './rice-noodles'
 import { SHELLFISH } from './shellfish'
+import { SHRIMP } from './shrimp'
+import { SOUP } from './soup'
+import { VEGGIE } from './veggie'
 
-/** 按笔记文件的顺序排列 */
+/** 按 15 份分类笔记整理后的全部结构化正式菜谱 */
 export const RECIPES: Recipe[] = [
-  ...RICE_NOODLES,
-  ...FRIED,
-  ...SHELLFISH,
-  ...LAMB,
-  ...CHICKEN,
-  ...FISH,
-  ...BEEF,
   ...PORK,
+  ...BEEF,
+  ...CHICKEN,
+  ...DUCK,
+  ...LAMB,
+  ...FISH,
+  ...SHRIMP,
+  ...CRAB,
+  ...SHELLFISH,
+  ...FROG,
+  ...VEGGIE,
+  ...FRIED,
+  ...SOUP,
+  ...RICE_NOODLES,
 ]
 
-/** 现有标签覆盖不到的主料，按录入页 Emoji 调色板新增的分类标签 */
-export const NEW_TAGS: string[] = ['🍚 米饭', '🍜 米粉', '🍜 面食', '🍟 炸物', '🐸 牛蛙', '🐚 贝螺', '🍆 茄子']
+/** 与 15 份菜谱笔记一一对应的默认分类体系 */
+export const NEW_TAGS: string[] = [...INITIAL_RECIPE_TAGS]
