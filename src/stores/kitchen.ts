@@ -14,6 +14,7 @@ import {
   inferDefaultStorageZone,
   isNonStockableMisc,
   normalizeIngredient,
+  QUICK_FRIDGE_PICKS,
   QUICK_SHOPPING_MISC,
 } from '@/core/dict/ingredients'
 import { matchRecipesByFridge } from '@/core/matcher'
@@ -46,6 +47,11 @@ export const useKitchenStore = defineStore('kitchen', () => {
   const shoppingItems = ref<ShoppingItem[]>([])
   const pantryStaples = ref<string[]>([...DEFAULT_PANTRY_STAPLES])
   const quickMiscItems = ref<string[]>([...QUICK_SHOPPING_MISC])
+  const quickFridgePicks = ref<Record<StorageZone, string[]>>({
+    冷藏: [...QUICK_FRIDGE_PICKS.冷藏],
+    冷冻: [...QUICK_FRIDGE_PICKS.冷冻],
+    常温: [...QUICK_FRIDGE_PICKS.常温],
+  })
   const aisleCategories = ref<string[]>([...AISLE_ORDER])
   const ingredientZoneMap = ref<Record<string, AisleCategory>>({})
   const dinerNickname = ref<string>('')
@@ -186,6 +192,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
       latestRecipes,
       latestStaples,
       latestQuickMisc,
+      latestQuickFridge,
       latestAisles,
       latestZoneMap,
       latestHideDemos,
@@ -195,6 +202,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
       repository.listRecipes(),
       repository.listPantryStaples(),
       repository.listQuickMiscItems(),
+      repository.listQuickFridgePicks(),
       repository.listAisleCategories(),
       repository.listIngredientZoneMap(),
       repository.getHideDemoRecipes(),
@@ -204,6 +212,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
     recipeStore.recipes = latestRecipes
     pantryStaples.value = latestStaples
     quickMiscItems.value = latestQuickMisc
+    quickFridgePicks.value = latestQuickFridge
     aisleCategories.value = latestAisles
     ingredientZoneMap.value = latestZoneMap
     recipeStore.hideDemoRecipes = latestHideDemos
@@ -221,6 +230,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
       loadedShopping,
       loadedStaples,
       loadedQuickMisc,
+      loadedQuickFridge,
       loadedAisles,
       loadedZoneMap,
     ] = await Promise.all([
@@ -230,6 +240,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
       repository.getShoppingList(),
       repository.listPantryStaples(),
       repository.listQuickMiscItems(),
+      repository.listQuickFridgePicks(),
       repository.listAisleCategories(),
       repository.listIngredientZoneMap(),
     ])
@@ -242,6 +253,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
     shoppingItems.value = loadedShopping
     pantryStaples.value = loadedStaples
     quickMiscItems.value = loadedQuickMisc
+    quickFridgePicks.value = loadedQuickFridge
     aisleCategories.value = loadedAisles
     ingredientZoneMap.value = loadedZoneMap
     dinerNickname.value = repository.getDinerNickname()
@@ -1181,6 +1193,63 @@ export const useKitchenStore = defineStore('kitchen', () => {
     await repository.saveQuickMiscItems(quickMiscItems.value)
   }
 
+  async function addQuickFridgePick(zone: StorageZone, rawLabel: string): Promise<boolean> {
+    await ensureInitialized()
+    const clean = rawLabel.trim()
+    const list = quickFridgePicks.value[zone] || []
+    if (!clean || list.includes(clean)) return false
+    quickFridgePicks.value = {
+      ...quickFridgePicks.value,
+      [zone]: [...list, clean],
+    }
+    await repository.saveQuickFridgePicks(quickFridgePicks.value)
+    return true
+  }
+
+  async function removeQuickFridgePick(zone: StorageZone, targetLabel: string): Promise<void> {
+    await ensureInitialized()
+    const list = quickFridgePicks.value[zone] || []
+    quickFridgePicks.value = {
+      ...quickFridgePicks.value,
+      [zone]: list.filter(i => i !== targetLabel),
+    }
+    await repository.saveQuickFridgePicks(quickFridgePicks.value)
+  }
+
+  async function renameQuickFridgePick(
+    zone: StorageZone,
+    oldLabel: string,
+    rawNewLabel: string,
+  ): Promise<boolean> {
+    await ensureInitialized()
+    const next = rawNewLabel.trim()
+    if (!next || next === oldLabel) return false
+    const list = [...(quickFridgePicks.value[zone] || [])]
+    const idx = list.indexOf(oldLabel)
+    if (idx < 0) return false
+    if (list.includes(next)) {
+      list.splice(idx, 1)
+    } else {
+      list[idx] = next
+    }
+    quickFridgePicks.value = {
+      ...quickFridgePicks.value,
+      [zone]: list,
+    }
+    await repository.saveQuickFridgePicks(quickFridgePicks.value)
+    return true
+  }
+
+  async function resetDefaultQuickFridgePicks(): Promise<void> {
+    await ensureInitialized()
+    quickFridgePicks.value = {
+      冷藏: [...QUICK_FRIDGE_PICKS.冷藏],
+      冷冻: [...QUICK_FRIDGE_PICKS.冷冻],
+      常温: [...QUICK_FRIDGE_PICKS.常温],
+    }
+    await repository.saveQuickFridgePicks(quickFridgePicks.value)
+  }
+
   async function addAisleCategory(rawName: string): Promise<boolean> {
     await ensureInitialized()
     const clean = rawName.trim()
@@ -1348,6 +1417,7 @@ export const useKitchenStore = defineStore('kitchen', () => {
     stapleShoppingItems,
     pantryStaples,
     quickMiscItems,
+    quickFridgePicks,
     aisleCategories,
     ingredientZoneMap,
     fridgeMatches,
@@ -1401,6 +1471,10 @@ export const useKitchenStore = defineStore('kitchen', () => {
     removeQuickMiscOption,
     renameQuickMiscOption,
     resetDefaultQuickMisc,
+    addQuickFridgePick,
+    removeQuickFridgePick,
+    renameQuickFridgePick,
+    resetDefaultQuickFridgePicks,
     addAisleCategory,
     renameAisleCategory,
     removeAisleCategory,

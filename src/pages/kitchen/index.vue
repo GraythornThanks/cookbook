@@ -5,10 +5,7 @@ import { deviceAdapter } from '@/adapters/device'
 import AppIcon from '@/components/AppIcon.vue'
 import GlobalTimerBar from '@/components/GlobalTimerBar.vue'
 import { useDragSort } from '@/composables/useDragSort'
-import {
-  normalizeIngredient,
-  QUICK_FRIDGE_PICKS,
-} from '@/core/dict/ingredients'
+import { normalizeIngredient } from '@/core/dict/ingredients'
 import { useAuthStore } from '@/stores/auth'
 import { useKitchenStore } from '@/stores/kitchen'
 import { useTimerStore } from '@/stores/timer'
@@ -61,6 +58,10 @@ const aisleSort = useDragSort({
 const selectedZone = ref<StorageZone>('冷藏')
 const newFridgeInput = ref('')
 const showQuickPalette = ref(true)
+const editingFridgePicks = ref(false)
+const newFridgePickInput = ref('')
+const renamingFridgePick = ref('')
+const renameFridgePickDraft = ref('')
 const editingFridgeId = ref('')
 const fridgeEditDraft = reactive({
   zone: '冷藏' as StorageZone,
@@ -326,10 +327,56 @@ async function submitFridgeFreeform() {
 }
 
 async function onTapQuickFridgeChip(name: string) {
+  if (editingFridgePicks.value) {
+    renamingFridgePick.value = name
+    renameFridgePickDraft.value = name
+    return
+  }
   const action = await kitchenStore.toggleQuickFridgeChip(name, selectedZone.value)
   uni.showToast({
     title: action === 'added' ? `已入库「${name}」` : `已移出「${name}」`,
     icon: 'none',
+  })
+}
+
+function toggleEditFridgePicks() {
+  editingFridgePicks.value = !editingFridgePicks.value
+  renamingFridgePick.value = ''
+  if (editingFridgePicks.value) {
+    showQuickPalette.value = true
+  }
+}
+
+async function handleAddQuickFridgePick() {
+  const clean = newFridgePickInput.value.trim()
+  if (!clean) return
+  const ok = await kitchenStore.addQuickFridgePick(selectedZone.value, clean)
+  if (ok) {
+    newFridgePickInput.value = ''
+  } else {
+    uni.showToast({ title: '该预备项已存在', icon: 'none' })
+  }
+}
+
+async function confirmRenameFridgePick(oldLabel: string) {
+  await kitchenStore.renameQuickFridgePick(
+    selectedZone.value,
+    oldLabel,
+    renameFridgePickDraft.value,
+  )
+  renamingFridgePick.value = ''
+  renameFridgePickDraft.value = ''
+}
+
+function confirmResetFridgePicks() {
+  uni.showModal({
+    title: '恢复默认常用胶囊',
+    content: '恢复冷藏/冷冻/常温的初始常用胶囊列表吗？',
+    success: async (res) => {
+      if (res.confirm) {
+        await kitchenStore.resetDefaultQuickFridgePicks()
+      }
+    },
   })
 }
 
@@ -908,21 +955,41 @@ function goEventsTab() {
               :key="z"
               class="px-3 py-1 rounded-lg text-sm font-semibold"
               :class="selectedZone === z ? 'bg-white text-brand shadow-sm' : 'text-muted'"
-              @click="selectedZone = z"
+              @click="selectedZone = z; renamingFridgePick = ''"
             >
               {{ z === '冷藏' ? '❄️ 冷藏' : z === '冷冻' ? '🧊 冷冻' : '🧺 常温' }}
             </text>
           </view>
 
-          <view
-            class="icon-btn icon-btn--sm icon-btn--soft"
-            @click="showQuickPalette = !showQuickPalette"
-          >
-            <AppIcon
-              :name="showQuickPalette ? 'chevron-up' : 'chevron-down'"
-              :size="18"
-              color="#e06d3b"
-            />
+          <view class="flex items-center gap-1.5 shrink-0">
+            <view
+              v-if="editingFridgePicks"
+              class="icon-btn icon-btn--sm icon-btn--muted"
+              @click="confirmResetFridgePicks"
+            >
+              <AppIcon name="refresh" :size="15" color="#7a736e" />
+            </view>
+            <view
+              class="icon-btn icon-btn--sm"
+              :class="editingFridgePicks ? 'icon-btn--brand' : 'icon-btn--muted'"
+              @click="toggleEditFridgePicks"
+            >
+              <AppIcon
+                :name="editingFridgePicks ? 'check' : 'edit'"
+                :size="15"
+                :color="editingFridgePicks ? '#ffffff' : '#7a736e'"
+              />
+            </view>
+            <view
+              class="icon-btn icon-btn--sm icon-btn--soft"
+              @click="showQuickPalette = !showQuickPalette"
+            >
+              <AppIcon
+                :name="showQuickPalette ? 'chevron-up' : 'chevron-down'"
+                :size="18"
+                color="#e06d3b"
+              />
+            </view>
           </view>
         </view>
 
@@ -943,21 +1010,72 @@ function goEventsTab() {
 
         <view
           v-if="showQuickPalette"
-          class="flex flex-wrap gap-2 pt-2 border-t border-gray-100"
+          class="flex flex-col gap-2.5 pt-2 border-t border-gray-100"
         >
-          <text
-            v-for="chip in QUICK_FRIDGE_PICKS[selectedZone]"
-            :key="chip"
-            class="px-3 py-1 rounded-full text-sm font-medium"
-            :class="
-              isQuickChipInFridge(chip)
-                ? 'bg-brandLight text-brand border border-brand font-semibold'
-                : 'bg-gray-100 text-ink'
-            "
-            @click="onTapQuickFridgeChip(chip)"
+          <view class="flex flex-wrap gap-2">
+            <template
+              v-for="chip in kitchenStore.quickFridgePicks[selectedZone]"
+              :key="chip"
+            >
+              <view
+                v-if="editingFridgePicks && renamingFridgePick === chip"
+                class="inline-flex items-center gap-1.5 bg-brandLight border border-brand rounded-full px-2.5 py-0.5"
+              >
+                <input
+                  v-model="renameFridgePickDraft"
+                  class="w-20 text-sm text-ink font-medium"
+                  maxlength="14"
+                  @confirm="confirmRenameFridgePick(chip)"
+                />
+                <view @click.stop="confirmRenameFridgePick(chip)">
+                  <AppIcon name="check" :size="15" color="#e06d3b" :stroke-width="2.4" />
+                </view>
+              </view>
+              <view
+                v-else
+                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-medium"
+                :class="
+                  editingFridgePicks
+                    ? 'bg-amber-50 text-ink border border-amber-200'
+                    : isQuickChipInFridge(chip)
+                      ? 'bg-brandLight text-brand border border-brand font-semibold'
+                      : 'bg-gray-100 text-ink'
+                "
+                @click="onTapQuickFridgeChip(chip)"
+              >
+                <text>
+                  {{ editingFridgePicks ? chip : `${isQuickChipInFridge(chip) ? '✓ ' : '+ '}${chip}` }}
+                </text>
+                <view
+                  v-if="editingFridgePicks"
+                  class="pl-0.5"
+                  @click.stop="kitchenStore.removeQuickFridgePick(selectedZone, chip)"
+                >
+                  <AppIcon name="close" :size="14" color="#ef4444" />
+                </view>
+              </view>
+            </template>
+          </view>
+
+          <!-- 冰箱温区常用胶囊新增栏 -->
+          <view
+            v-if="editingFridgePicks"
+            class="flex items-center gap-2 pt-1"
           >
-            {{ isQuickChipInFridge(chip) ? '✓ ' : '+ ' }}{{ chip }}
-          </text>
+            <input
+              v-model="newFridgePickInput"
+              :placeholder="`新增${selectedZone}预备项`"
+              class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 text-sm border border-gray-200 h-10"
+              maxlength="14"
+              @confirm="handleAddQuickFridgePick"
+            />
+            <view
+              class="icon-btn icon-btn--brand"
+              @click="handleAddQuickFridgePick"
+            >
+              <AppIcon name="plus" :size="18" color="#ffffff" :stroke-width="2.4" />
+            </view>
+          </view>
         </view>
       </view>
 

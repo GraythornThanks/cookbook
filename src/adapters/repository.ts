@@ -2,11 +2,12 @@ import {
   AISLE_ORDER,
   DEFAULT_PANTRY_STAPLES,
   inferDefaultStorageZone,
+  QUICK_FRIDGE_PICKS,
   QUICK_SHOPPING_MISC,
 } from '@/core/dict/ingredients'
 import { legacyIngredientsToBowls } from '@/core/parser'
 import { INITIAL_RECIPE_TAGS } from '@/core/seed/demoRecipes'
-import type { FridgeItem, MealEvent, Recipe, ShoppingItem, UserRole } from '@/types/domain'
+import type { FridgeItem, MealEvent, Recipe, ShoppingItem, StorageZone, UserRole } from '@/types/domain'
 
 export const STORAGE_KEYS = {
   RECIPES: 'cookbook_recipes_v5',
@@ -17,7 +18,8 @@ export const STORAGE_KEYS = {
   ACTIVE_EVENT_ID: 'cookbook_active_event_id_v5',
   TABOOS: 'cookbook_friend_taboos_v5',
   PANTRY_STAPLES: 'cookbook_pantry_staples_v1',
-  QUICK_MISC: 'cookbook_quick_misc_v1',
+  QUICK_MISC: 'cookbook_quick_misc_v2',
+  QUICK_FRIDGE: 'cookbook_quick_fridge_v1',
   AISLES: 'cookbook_aisles_v1',
   INGREDIENT_ZONES: 'cookbook_ingredient_zones_v1',
   HIDE_DEMOS: 'cookbook_hide_demos_v1',
@@ -38,7 +40,8 @@ export const GUEST_STORAGE_KEYS = {
   ACTIVE_EVENT_ID: 'cookbook_guest_active_event_id_v2',
   TABOOS: 'cookbook_guest_taboos_v2',
   PANTRY_STAPLES: 'cookbook_guest_staples_v2',
-  QUICK_MISC: 'cookbook_guest_quick_misc_v1',
+  QUICK_MISC: 'cookbook_guest_quick_misc_v2',
+  QUICK_FRIDGE: 'cookbook_guest_quick_fridge_v1',
   AISLES: 'cookbook_guest_aisles_v1',
   INGREDIENT_ZONES: 'cookbook_guest_ingredient_zones_v1',
 } as const
@@ -129,6 +132,8 @@ export interface KitchenRepository {
   savePantryStaples(staples: string[]): Promise<void>
   listQuickMiscItems(): Promise<string[]>
   saveQuickMiscItems(items: string[]): Promise<void>
+  listQuickFridgePicks(): Promise<Record<StorageZone, string[]>>
+  saveQuickFridgePicks(picks: Record<StorageZone, string[]>): Promise<void>
   listAisleCategories(): Promise<string[]>
   saveAisleCategories(categories: string[]): Promise<void>
   listIngredientZoneMap(): Promise<Record<string, string>>
@@ -486,6 +491,34 @@ class HybridKitchenRepository implements KitchenRepository {
     await this.callKitchenSync({ action: 'pushSpaceMeta', quickMiscItems: items })
   }
 
+  async listQuickFridgePicks(): Promise<Record<StorageZone, string[]>> {
+    const key = this.isGuestSandbox() ? GUEST_STORAGE_KEYS.QUICK_FRIDGE : STORAGE_KEYS.QUICK_FRIDGE
+    const stored = readLocal<Partial<Record<StorageZone, string[]>> | null>(key, null)
+    const fallback: Record<StorageZone, string[]> = {
+      冷藏: [...QUICK_FRIDGE_PICKS.冷藏],
+      冷冻: [...QUICK_FRIDGE_PICKS.冷冻],
+      常温: [...QUICK_FRIDGE_PICKS.常温],
+    }
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) {
+      writeLocal(key, fallback)
+      return fallback
+    }
+    return {
+      冷藏: Array.isArray(stored.冷藏) ? stored.冷藏 : fallback.冷藏,
+      冷冻: Array.isArray(stored.冷冻) ? stored.冷冻 : fallback.冷冻,
+      常温: Array.isArray(stored.常温) ? stored.常温 : fallback.常温,
+    }
+  }
+
+  async saveQuickFridgePicks(picks: Record<StorageZone, string[]>): Promise<void> {
+    if (this.isGuestSandbox()) {
+      writeLocal(GUEST_STORAGE_KEYS.QUICK_FRIDGE, picks)
+      return
+    }
+    writeLocal(STORAGE_KEYS.QUICK_FRIDGE, picks)
+    await this.callKitchenSync({ action: 'pushSpaceMeta', quickFridgePicks: picks })
+  }
+
   async listAisleCategories(): Promise<string[]> {
     const key = this.isGuestSandbox() ? GUEST_STORAGE_KEYS.AISLES : STORAGE_KEYS.AISLES
     const stored = readLocal<string[] | null>(key, null)
@@ -570,7 +603,22 @@ class HybridKitchenRepository implements KitchenRepository {
         writeLocal(STORAGE_KEYS.PANTRY_STAPLES, cloudPull.pantryStaples)
       }
       if (Array.isArray(cloudPull.quickMiscItems)) {
-        writeLocal(STORAGE_KEYS.QUICK_MISC, cloudPull.quickMiscItems)
+        const remoteMisc = cloudPull.quickMiscItems
+        const legacyDefault = ['快乐水', '冰块', '啤酒', '时令水果', '餐巾纸', '保鲜膜']
+        const isLegacyUntouched =
+          remoteMisc.length === legacyDefault.length
+          && legacyDefault.every((v, idx) => remoteMisc[idx] === v)
+        writeLocal(
+          STORAGE_KEYS.QUICK_MISC,
+          isLegacyUntouched ? QUICK_SHOPPING_MISC : remoteMisc,
+        )
+      }
+      if (
+        cloudPull.quickFridgePicks
+        && typeof cloudPull.quickFridgePicks === 'object'
+        && !Array.isArray(cloudPull.quickFridgePicks)
+      ) {
+        writeLocal(STORAGE_KEYS.QUICK_FRIDGE, cloudPull.quickFridgePicks)
       }
       if (Array.isArray(cloudPull.aisleCategories) && cloudPull.aisleCategories.length > 0) {
         writeLocal(STORAGE_KEYS.AISLES, cloudPull.aisleCategories)

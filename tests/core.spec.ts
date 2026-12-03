@@ -471,13 +471,21 @@ describe('core domain engine (unified material batches + inline timers + sidebar
     const kitchen = useKitchenStore()
     await kitchen.ensureInitialized()
 
-    // 1. 随手添项预备词增删改
+    // 1. 随手添项默认词精简为「水、纸、牛奶、时蔬」且支持增删改，冰箱常用胶囊也支持分温区增删改
+    expect(kitchen.quickMiscItems).toEqual(['水', '纸', '牛奶', '时蔬'])
     await kitchen.addQuickMiscOption('纯牛奶')
     expect(kitchen.quickMiscItems).toContain('纯牛奶')
     await kitchen.renameQuickMiscOption('纯牛奶', '鲜牛奶')
     expect(kitchen.quickMiscItems).toContain('鲜牛奶')
     await kitchen.removeQuickMiscOption('鲜牛奶')
     expect(kitchen.quickMiscItems).not.toContain('鲜牛奶')
+
+    await kitchen.addQuickFridgePick('冷藏', '酸奶')
+    expect(kitchen.quickFridgePicks.冷藏).toContain('酸奶')
+    await kitchen.renameQuickFridgePick('冷藏', '酸奶', '希腊酸奶')
+    expect(kitchen.quickFridgePicks.冷藏).toContain('希腊酸奶')
+    await kitchen.removeQuickFridgePick('冷藏', '希腊酸奶')
+    expect(kitchen.quickFridgePicks.冷藏).not.toContain('希腊酸奶')
 
     // 2. 购物分区自定义、行内上下箭头调量与原样保留「豆腐」名称
     const tomatoItem = await kitchen.addManualShoppingItem('番茄 3个')

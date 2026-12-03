@@ -22,7 +22,7 @@ export const INGREDIENT_DICT: IngredientDictEntry[] = [
   {
     standardName: '青菜',
     aliases: [
-      '白菜', '大白菜', '娃娃菜', '包菜', '生菜', '菜心', '空心菜', '油麦菜', '红菜苔',
+      '白菜', '大白菜', '娃娃菜', '包菜', '生菜', '菜心', '空心菜', '油麦菜', '红菜苔', '时蔬',
       '芥兰', '豆芽', '绿豆芽', '黄豆芽', '韭黄', '韭菜', '韭菜花', '芹菜', '香芹', '香菜',
       '蒜苗', '青蒜', '蒜薹', '紫苏', '紫苏叶', '九层塔', '罗勒', '罗勒叶', '香椿',
     ],
@@ -310,12 +310,10 @@ export const AISLE_ORDER: AisleCategory[] = [
 ]
 
 export const QUICK_SHOPPING_MISC: string[] = [
-  '快乐水',
-  '冰块',
-  '啤酒',
-  '时令水果',
-  '餐巾纸',
-  '保鲜膜',
+  '水',
+  '纸',
+  '牛奶',
+  '时蔬',
 ]
 
 export const QUICK_FRIDGE_PICKS: Record<StorageZone, string[]> = {
@@ -389,7 +387,9 @@ const FRUIT_KEYWORDS = [
 ]
 
 export function isNonStockableMisc(name: string): boolean {
-  return NON_STOCKABLE_KEYWORDS.some(kw => name.includes(kw))
+  const clean = name.trim()
+  if (clean === '纸') return true
+  return NON_STOCKABLE_KEYWORDS.some(kw => clean.includes(kw))
 }
 
 export function inferDefaultStorageZone(
@@ -422,7 +422,7 @@ export function classifyShoppingMisc(rawName: string): {
       nonStockable: true,
     }
   }
-  if (DRINK_SNACK_KEYWORDS.some(kw => cleaned.includes(kw))) {
+  if (cleaned === '水' || DRINK_SNACK_KEYWORDS.some(kw => cleaned.includes(kw))) {
     return {
       standardName: cleaned,
       category: '酒水零食其他',

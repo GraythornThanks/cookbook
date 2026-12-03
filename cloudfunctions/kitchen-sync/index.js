@@ -543,6 +543,7 @@ async function handleAction(payload, headerUid, headerSessionToken) {
       friendTaboos: state.friendTaboos || [],
       pantryStaples: role === 'owner' ? state.pantryStaples || null : null,
       quickMiscItems: role === 'owner' ? state.quickMiscItems || null : null,
+      quickFridgePicks: role === 'owner' ? state.quickFridgePicks || null : null,
       aisleCategories: role === 'owner' ? state.aisleCategories || null : null,
       ingredientZoneMap: role === 'owner' ? state.ingredientZoneMap || null : null,
       hideDemoRecipes: Boolean(state.hideDemoRecipes),
@@ -652,6 +653,9 @@ async function handleAction(payload, headerUid, headerSessionToken) {
       ...(Array.isArray(payload.friendTaboos) ? payload.friendTaboos : []),
       ...(Array.isArray(payload.tags) ? payload.tags : []),
       ...(Array.isArray(payload.quickMiscItems) ? payload.quickMiscItems : []),
+      ...(payload.quickFridgePicks && typeof payload.quickFridgePicks === 'object'
+        ? Object.values(payload.quickFridgePicks).flat()
+        : []),
       ...(Array.isArray(payload.aisleCategories) ? payload.aisleCategories : []),
       ...(payload.ingredientZoneMap && typeof payload.ingredientZoneMap === 'object'
         ? [...Object.keys(payload.ingredientZoneMap), ...Object.values(payload.ingredientZoneMap)]
@@ -669,6 +673,13 @@ async function handleAction(payload, headerUid, headerSessionToken) {
       if (Array.isArray(payload.tags)) state.tags = payload.tags
       if (Array.isArray(payload.pantryStaples)) state.pantryStaples = payload.pantryStaples
       if (Array.isArray(payload.quickMiscItems)) state.quickMiscItems = payload.quickMiscItems
+      if (
+        payload.quickFridgePicks
+        && typeof payload.quickFridgePicks === 'object'
+        && !Array.isArray(payload.quickFridgePicks)
+      ) {
+        state.quickFridgePicks = payload.quickFridgePicks
+      }
       if (Array.isArray(payload.aisleCategories)) state.aisleCategories = payload.aisleCategories
       if (payload.ingredientZoneMap && typeof payload.ingredientZoneMap === 'object' && !Array.isArray(payload.ingredientZoneMap)) {
         state.ingredientZoneMap = payload.ingredientZoneMap
