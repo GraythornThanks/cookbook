@@ -232,7 +232,7 @@ function confirmReplaceImport() {
         <view class="flex items-center gap-2.5 min-w-0">
           <AppIcon name="cloud" :size="22" :color="isCloudOnline ? '#059669' : '#7a736e'" />
           <text class="text-base font-bold text-ink">主理人</text>
-          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.18</text>
+          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.19</text>
         </view>
 
         <view class="flex items-center gap-2 shrink-0">
@@ -300,7 +300,7 @@ function confirmReplaceImport() {
         <view class="flex items-center gap-2.5 min-w-0">
           <AppIcon name="cloud" :size="20" color="#7a736e" />
           <text class="text-base font-bold text-ink">本机离线模式</text>
-          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.18</text>
+          <text class="text-xs bg-gray-100 text-muted px-2 py-0.5 rounded-full font-mono">v0.3.19</text>
         </view>
         <view class="icon-btn icon-btn--sm icon-btn--soft">
           <AppIcon name="key" :size="17" color="#e06d3b" />
@@ -406,13 +406,13 @@ function confirmReplaceImport() {
       <view class="flex items-center gap-2">
         <input
           v-model="tabooPersonInput"
-          placeholder="人名(如小帅)"
+          placeholder="人名"
           class="w-28 bg-gray-50 rounded-2xl px-3 text-base border border-gray-200 h-11 shrink-0 font-medium"
           maxlength="10"
         />
         <input
           v-model="tabooReasonInput"
-          placeholder="忌口(如：香菜 葱)"
+          placeholder="忌口"
           class="flex-1 min-w-0 bg-gray-50 rounded-2xl px-3.5 text-base border border-gray-200 h-11"
           @confirm="handleAddTaboo"
         />

@@ -428,7 +428,7 @@ async function submitOwnerLogin() {
         <view class="flex items-center gap-2">
           <input
             v-model="customTabooText"
-            placeholder="其他忌口（如：花生过敏）"
+            placeholder="其他忌口"
             class="flex-1 min-w-0 bg-white rounded-xl px-3 text-sm border border-amber-200 h-10"
             @confirm="submitMyTaboo(customTabooText)"
           />
@@ -592,7 +592,7 @@ async function submitOwnerLogin() {
               <view class="flex items-center gap-2">
                 <input
                   v-model="noteDraft"
-                  placeholder="口味备注（如：少辣、多汤汁）"
+                  placeholder="口味备注"
                   class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 text-sm border border-gray-200 h-10"
                   @confirm="saveDishNote(entry.recipe.id)"
                 />
@@ -797,7 +797,7 @@ async function submitOwnerLogin() {
         <input
           v-model="nickname"
           focus
-          placeholder="如：阿杰、小林"
+          placeholder="输入昵称"
           class="bg-gray-50 rounded-xl px-3.5 text-base border border-gray-200 mb-4 h-11"
           maxlength="12"
           @confirm="confirmNameAndOrder"

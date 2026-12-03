@@ -431,7 +431,7 @@ function goEventsTab() {
         <view class="flex items-center gap-2.5">
           <input
             v-model="manualShopInput"
-            placeholder="随手添项（如：可乐 2瓶、纸巾、青椒）"
+            placeholder="随手添项"
             class="flex-1 min-w-0 bg-gray-50 rounded-2xl px-3.5 text-base border border-gray-200 h-11"
             @confirm="submitManualShopItem"
           />
@@ -538,7 +538,7 @@ function goEventsTab() {
         >
           <input
             v-model="newQuickMiscInput"
-            placeholder="新增预备项（如：纯牛奶、气泡水）"
+            placeholder="新增预备项"
             class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 text-sm border border-gray-200 h-10"
             maxlength="14"
             @confirm="handleAddQuickMiscOption"
@@ -577,7 +577,7 @@ function goEventsTab() {
         <view class="flex items-center gap-2">
           <input
             v-model="newAisleInput"
-            placeholder="新增区域（如：烘焙熟食、日用百货）"
+            placeholder="新增区域"
             class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 text-sm border border-gray-200 h-10"
             maxlength="14"
             @confirm="handleAddAisle"
@@ -690,7 +690,7 @@ function goEventsTab() {
           <view class="flex items-center gap-2">
             <input
               v-model="bindIngInput"
-              :placeholder="`输入食材固定放入「${bindZoneSelect || kitchenStore.aisleCategories[0] || ''}」（如：年糕、午餐肉）`"
+              :placeholder="`固定放入「${bindZoneSelect || kitchenStore.aisleCategories[0] || ''}」的食材`"
               class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 text-sm border border-gray-200 h-10"
               maxlength="18"
               @confirm="handleBindIngredientZone"
@@ -929,7 +929,7 @@ function goEventsTab() {
         <view class="flex items-center gap-2.5">
           <input
             v-model="newFridgeInput"
-            :placeholder="`入库至${selectedZone}（如：牛腩 半斤、番茄）`"
+            :placeholder="`入库至${selectedZone}`"
             class="flex-1 min-w-0 bg-gray-50 rounded-2xl px-3.5 text-base border border-gray-200 h-11"
             @confirm="submitFridgeFreeform"
           />
@@ -1054,7 +1054,7 @@ function goEventsTab() {
               <view class="flex items-center gap-2 flex-1 min-w-0 justify-end">
                 <input
                   v-model="fridgeEditDraft.note"
-                  placeholder="备注（如：半颗）"
+                  placeholder="备注"
                   class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 text-sm border border-gray-200 h-10"
                   @confirm="saveFridgeItemEdit(f.id)"
                 />

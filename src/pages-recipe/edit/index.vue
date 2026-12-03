@@ -629,7 +629,7 @@ async function saveRecipeForm(asDraft = false) {
       <view class="flex items-center gap-2.5">
         <input
           v-model="title"
-          placeholder="菜谱名称（如：柱侯酱焖牛腩）"
+          placeholder="菜谱名称"
           class="flex-1 bg-gray-50 rounded-2xl px-3.5 py-2.5 text-base border border-gray-200 font-bold h-11"
         />
         <view
@@ -760,7 +760,7 @@ async function saveRecipeForm(asDraft = false) {
           <view class="p-2.5 bg-gray-50 border-t border-gray-100 flex items-center gap-2">
             <input
               v-model="quickTagInput"
-              placeholder="新建标签（如：🦆 鸭肉）"
+              placeholder="新建标签"
               class="flex-1 min-w-0 bg-white rounded-xl px-3 text-sm border border-gray-200 h-10"
               maxlength="16"
               @confirm="addQuickTag"
@@ -785,7 +785,7 @@ async function saveRecipeForm(asDraft = false) {
         <textarea
           v-model="note"
           auto-height
-          placeholder="心得备注（选填，如火候或口味要点）"
+          placeholder="心得备注（选填）"
           class="w-full box-border min-h-16 bg-gray-50 rounded-2xl p-3 text-sm leading-relaxed border border-gray-200"
           maxlength="500"
         />
@@ -864,7 +864,7 @@ async function saveRecipeForm(asDraft = false) {
                 v-model="item.text"
                 auto-height
                 maxlength="500"
-                placeholder="如：牛腩 600g / 生抽 1勺"
+                placeholder="用料"
                 class="batch-item-textarea w-full text-base text-ink leading-relaxed"
               />
             </view>

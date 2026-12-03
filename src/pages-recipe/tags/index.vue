@@ -117,7 +117,7 @@ function handleDeleteTag(tag: string) {
         </view>
         <input
           v-model="newTagLabel"
-          placeholder="简称（如排骨、虾仁，可留空）"
+          placeholder="标签名称"
           class="flex-1 bg-gray-50 rounded-xl px-3.5 text-base border border-gray-200 h-11"
           maxlength="12"
           @confirm="handleAddTag"

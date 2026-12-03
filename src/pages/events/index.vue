@@ -521,7 +521,7 @@ function goRecipeDetail(recipeId: string) {
         <view class="flex items-center gap-2">
           <input
             v-model="createDraft.title"
-            placeholder="标题（选填，如：周六小聚）"
+            placeholder="标题（选填）"
             class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3.5 text-base border border-gray-200 h-11"
           />
           <input
@@ -806,7 +806,7 @@ function goRecipeDetail(recipeId: string) {
           />
           <input
             v-model="newTabooReason"
-            placeholder="忌口(如：香菜 葱)"
+            placeholder="忌口"
             class="flex-1 min-w-0 bg-white rounded-xl px-3 text-sm border border-gray-200 h-10"
             @confirm="handleAddTaboo"
           />
@@ -1006,7 +1006,7 @@ function goRecipeDetail(recipeId: string) {
             <view class="flex items-center gap-2">
               <input
                 v-model="dishEditDraft.note"
-                placeholder="口味备注（如：少辣多汤）"
+                placeholder="口味备注"
                 class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 text-sm border border-gray-200 h-10"
                 @confirm="saveDishInlineEdit(item.recipeId)"
               />
